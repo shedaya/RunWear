@@ -1,0 +1,188 @@
+name: Emulator QA (Android)
+
+# STUDIO-QA-EMULATOR-1 (Nov 29, 2026): emulator-based QA for RunWear
+# Android. Boots a real emulator in CI, installs the app built from this
+# branch, and drives it with the UiAutomator walkthrough in
+# app/src/androidTest/java/com/runwear/app/qa/ — cold start, permission,
+# onboarding, today's look, Make It Me, the paywall and its legal links,
+# Settings, the guided-photo entry, every widget size class through a
+# real AppWidgetHost, and one genuine launcher placement attempt.
+#
+# A second job boots a standalone Wear OS emulator, installs the wear
+# APK, and captures the watch app's first screen.
+#
+# Dispatch-only: emulator minutes are expensive and this is an evidence
+# lane, not a per-push gate.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  phone:
+    name: Phone emulator walkthrough + widgets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build app, test and wear APKs
+        working-directory: RunWear-android
+        run: |
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :wear:assembleDebug \
+            --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle-build.log"
+          exit "${PIPESTATUS[0]}"
+
+      # Robolectric render evidence for the surfaces an emulator cannot
+      # easily host (Wear tile + complication) and the phone widget.
+      # Clearly labelled renders — NOT emulator captures.
+      - name: Widget render tests (Robolectric evidence)
+        working-directory: RunWear-android
+        continue-on-error: true
+        run: |
+          ./gradlew :app:testDebugUnitTest --tests "com.runwear.app.widget.WidgetRenderTest" \
+            :wear:testDebugUnitTest \
+            2>&1 | tee "$RUNNER_TEMP/gradle-renders.log"
+          mkdir -p "$RUNNER_TEMP/robolectric-renders"
+          find app/build/render-out wear/build/render-out -name '*.png' \
+            -exec cp {} "$RUNNER_TEMP/robolectric-renders/" \; 2>/dev/null || true
+          ls -la "$RUNNER_TEMP/robolectric-renders" || true
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Emulator walkthrough
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          avd-name: rwqa-phone
+          force-avd-creation: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          script: |
+            set -x
+            adb shell settings put global window_animation_scale 0
+            adb shell settings put global transition_animation_scale 0
+            adb shell settings put global animator_duration_scale 0
+            # Kansas City — the app's home-market test location.
+            adb emu geo fix -94.5786 39.0997 || true
+            adb install -r -t RunWear-android/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r -t RunWear-android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            # Let the QA host activity bind the app widget without the
+            # consent round-trip if the platform allows it (CTS-style).
+            adb shell cmd appwidget grantbind --package com.runwear.wear.test --user 0 || \
+              adb shell appwidget grantbind --package com.runwear.wear.test --user 0 || true
+            adb shell pm clear com.runwear.wear || true
+            adb shell am instrument -w -r \
+              -e class com.runwear.app.qa.EmulatorQaTest \
+              com.runwear.wear.test/androidx.test.runner.AndroidJUnitRunner \
+              2>&1 | tee "$RUNNER_TEMP/instrument.log"
+            mkdir -p "$RUNNER_TEMP/emuqa"
+            adb pull /sdcard/Android/data/com.runwear.wear/files/emuqa "$RUNNER_TEMP/emuqa/" || true
+            ls -la "$RUNNER_TEMP/emuqa/emuqa" || ls -la "$RUNNER_TEMP/emuqa" || true
+
+      - name: Upload emulator QA evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: runwear-android-emuqa
+          path: |
+            ${{ runner.temp }}/emuqa
+            ${{ runner.temp }}/instrument.log
+            ${{ runner.temp }}/gradle-build.log
+          if-no-files-found: ignore
+
+      - name: Upload Robolectric render evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: runwear-android-robolectric-renders
+          path: ${{ runner.temp }}/robolectric-renders
+          if-no-files-found: ignore
+
+  wear:
+    name: Wear OS emulator first screen
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build wear APK
+        working-directory: RunWear-android
+        run: |
+          ./gradlew :wear:assembleDebug --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle-wear-build.log"
+          exit "${PIPESTATUS[0]}"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Boot Wear emulator, install, capture
+        run: |
+          set -x
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKMANAGER" ] || SDKMANAGER=sdkmanager
+          yes | "$SDKMANAGER" "system-images;android-34;android-wear;x86_64" "emulator" || \
+            yes | "$SDKMANAGER" "system-images;android-33;android-wear;x86_64" "emulator"
+          IMG34="$ANDROID_HOME/system-images/android-34/android-wear/x86_64"
+          IMG33="$ANDROID_HOME/system-images/android-33/android-wear;x86_64"
+          if [ -d "$IMG34" ]; then PKG="system-images;android-34;android-wear;x86_64";
+          else PKG="system-images;android-33;android-wear;x86_64"; fi
+          echo "Using wear image package: $PKG"
+          AVDMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          [ -x "$AVDMANAGER" ] || AVDMANAGER=avdmanager
+          echo no | "$AVDMANAGER" create avd -n rwqa-wear -k "$PKG" -d "wear_6" --force || \
+            echo no | "$AVDMANAGER" create avd -n rwqa-wear -k "$PKG" --force
+          "$ANDROID_HOME/emulator/emulator" -avd rwqa-wear -port 5556 \
+            -no-window -no-audio -gpu swiftshader_indirect -no-snapshot -no-boot-anim &
+          adb -s emulator-5556 wait-for-device
+          for i in $(seq 1 60); do
+            BOOT=$(adb -s emulator-5556 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+            [ "$BOOT" = "1" ] && break
+            sleep 5
+          done
+          echo "boot_completed=$BOOT"
+          mkdir -p "$RUNNER_TEMP/wear-emuqa"
+          adb -s emulator-5556 install -r -t RunWear-android/wear/build/outputs/apk/debug/wear-debug.apk
+          adb -s emulator-5556 shell am start -n com.runwear.wear/com.runwear.wear.presentation.MainActivity || true
+          sleep 12
+          adb -s emulator-5556 exec-out screencap -p > "$RUNNER_TEMP/wear-emuqa/wear-01-first-screen.png"
+          adb -s emulator-5556 shell uiautomator dump /sdcard/wear-window.xml || true
+          adb -s emulator-5556 pull /sdcard/wear-window.xml "$RUNNER_TEMP/wear-emuqa/" || true
+          sleep 8
+          adb -s emulator-5556 exec-out screencap -p > "$RUNNER_TEMP/wear-emuqa/wear-02-settled.png"
+          adb -s emulator-5556 emu kill || true
+
+      - name: Upload wear emulator evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: runwear-wear-emuqa
+          path: |
+            ${{ runner.temp }}/wear-emuqa
+            ${{ runner.temp }}/gradle-wear-build.log
+          if-no-files-found: ignore
