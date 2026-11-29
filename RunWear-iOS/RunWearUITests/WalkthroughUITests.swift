@@ -121,11 +121,22 @@ final class WalkthroughUITests: XCTestCase {
         }
         snap("03-after-onboarding")
 
-        // Today's look: weather fetch on a cold simulator can be slow.
+        // Today's look. Run 3 evidence: after a granted location the
+        // app sat on "Getting your first recommendation..." past the
+        // old 45 s window, so the home screen (and with it Settings /
+        // Make It Me) never appeared. Wait up to 150 s, screenshotting
+        // every ~30 s, so the report can state an exact bound on the
+        // first-look wait either way.
         var waited: TimeInterval = 0
-        while waited < 45, !exists(containing: "°") {
+        var waitShots = 0
+        while waited < 150, !exists(containing: "°") {
             Thread.sleep(forTimeInterval: 3)
             waited += 3
+            if Int(waited) % 30 == 0 {
+                waitShots += 1
+                log("still waiting for first look at \(waited)s; spinner=\(exists(containing: "Getting your first recommendation"))")
+                snap("05-today-look-wait-\(waitShots)")
+            }
         }
         log("today content degree-sign visible: \(exists(containing: "°")) after \(waited)s")
         snap("05-today-look")
