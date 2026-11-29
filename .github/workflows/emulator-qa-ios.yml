@@ -22,6 +22,12 @@ name: Emulator QA (iOS Simulator)
 # Dispatch-only, to conserve macOS minutes.
 
 on:
+  # Branch-scoped push trigger so the lane can run before it lands on
+  # the default branch (workflow_dispatch 404s for workflows that do
+  # not exist there yet — the ios-tests.yml Stage 1/2 precedent).
+  # Drop the push trigger when this lands on main.
+  push:
+    branches: [ci/rw-emulator-qa-2026-11-29]
   workflow_dispatch:
 
 permissions:

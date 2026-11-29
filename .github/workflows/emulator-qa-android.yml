@@ -15,6 +15,12 @@ name: Emulator QA (Android)
 # lane, not a per-push gate.
 
 on:
+  # Branch-scoped push trigger so the lane can run before it lands on
+  # the default branch (a workflow_dispatch endpoint 404s for a
+  # workflow that does not exist there yet — the ios-tests.yml Stage
+  # 1/2 precedent). Drop the push trigger when this lands on main.
+  push:
+    branches: [ci/rw-emulator-qa-2026-11-29]
   workflow_dispatch:
 
 permissions:
