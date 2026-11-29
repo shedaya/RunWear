@@ -201,11 +201,23 @@ class EmulatorQaTest {
         // If a system dialog is still up (late grant), clear it before
         // judging the today screen.
         grantSystemLocationDialog(3000)
-        // Weather/recommendation load can take a while on a cold emulator.
-        SystemClock.sleep(8000)
+        // First-look wait. Runs 3/5 evidence: the app sat on "Getting
+        // your first recommendation... / Finding your location..." —
+        // poll for up to 120 s, noting the sub-status, so the report
+        // can state an exact bound on the first-look wait.
+        var waitedS = 0
+        while (waitedS < 120) {
+            if (hasText("°") || hasText("Feels like") || hasText("Today's run")) break
+            SystemClock.sleep(10000)
+            waitedS += 10
+            if (waitedS % 30 == 0) {
+                note("first-look still loading at ${waitedS}s; finding-location=${hasText("Finding your location")}")
+                shot("03-today-look-wait-$waitedS")
+            }
+        }
         shot("03-today-look")
         checkCrashDialog()
-        note("today screen captured; visible-degree=${hasText("°")}")
+        note("today screen after ${waitedS}s wait; visible-degree=${hasText("°")} finding-location=${hasText("Finding your location")}")
     }
 
     // ------------------------------------------------------------------
@@ -339,42 +351,22 @@ class EmulatorQaTest {
 
     @Test
     fun test04_widgetHostAllSizes() {
-        // (widthDp, heightDp) — the canonical WidgetLayout buckets plus
-        // the provider's declared max footprint.
-        val sizes = listOf(
-            100 to 100,   // SMALL
-            180 to 180,   // MEDIUM_SQUARE
-            250 to 60,    // HORIZONTAL
-            250 to 190,   // LARGE
-            400 to 200    // max resize footprint
-        )
-        for ((wDp, hDp) in sizes) {
-            // Launch via the shell: startActivity from the instrumentation
-            // context never brought the host forward in run 3 (the
-            // screenshots showed the launcher), while `am start` runs as
-            // the shell user and reliably starts exported activities.
-            val amOut = device.executeShellCommand(
-                "am start -W -n com.runwear.wear.test/com.runwear.app.qa.WidgetHostActivity" +
-                    " --ei qa_w $wDp --ei qa_h $hDp"
-            )
-            note("am start host ${wDp}x$hDp -> ${amOut.trim().replace("\n", " | ")}")
-            device.wait(Until.hasObject(By.pkg("com.runwear.wear.test")), 10000)
-            val bound = device.wait(
-                Until.findObject(By.textContains("WIDGET_STATUS:")), 20000
-            )
-            SystemClock.sleep(2500)
-            val statusObj = device.findObject(By.textContains("WIDGET_STATUS:"))
-            val status = statusObj?.text ?: "NO_STATUS"
-            note("widget host ${wDp}x$hDp -> $status")
-            shot("widget-host-${wDp}x$hDp")
-            if (bound == null) note("widget host status never appeared for ${wDp}x$hDp")
-        }
-
+        // RETIRED in round 3: the custom AppWidgetHost activity never
+        // surfaced on the emulator display across two launch mechanisms
+        // (instrumentation startActivity in run 3; `am start -W`, which
+        // reported the component started, in run 5 — the display stayed
+        // on the launcher and no status text ever appeared). Rather
+        // than sink more cycles into the host, widget evidence comes
+        // from the genuine Pixel Launcher placement in test05 — a real
+        // host — plus the repo's Robolectric render tests, which CI
+        // collects alongside. This step records the provider's
+        // system-side registration state instead.
         val mgr = AppWidgetManager.getInstance(appContext)
         val ids = mgr.getAppWidgetIds(
             ComponentName(appPackage, "com.runwear.app.widget.OutfitWidgetReceiver")
         )
-        note("system-registered widget ids after host pass: ${ids.toList()}")
+        note("widget provider registered ids before launcher placement: ${ids.toList()}")
+        note("custom widget-host route retired; see test05 launcher placement")
     }
 
     // ------------------------------------------------------------------
@@ -436,6 +428,33 @@ class EmulatorQaTest {
             SystemClock.sleep(1500)
             shot("launcher-06-placed-home")
             note("launcher placement attempt finished; widget visible=${hasText("°") || hasText("RunWear")}")
+
+            // Resize attempt: long-press the placed widget to raise the
+            // resize frame, then drag its right handle one cell wider —
+            // a second real footprint for the layout review.
+            val placed = device.findObject(By.textContains("Can't show content"))
+                ?: device.findObject(By.descContains("Running Outfit"))
+                ?: device.findObject(By.textContains("Running Outfit"))
+            if (placed != null) {
+                val b = placed.visibleBounds
+                device.drag(b.centerX(), b.centerY(), b.centerX(), b.centerY(), 80)
+                SystemClock.sleep(1500)
+                shot("launcher-07-resize-frame")
+                // Right-middle handle sits at the frame's right edge.
+                device.drag(b.right, b.centerY(), b.right + w / 5, b.centerY(), 40)
+                SystemClock.sleep(1500)
+                shot("launcher-08-resized")
+                if (hasText("Done")) {
+                    tapText("Done")
+                    SystemClock.sleep(1200)
+                }
+                device.pressHome()
+                SystemClock.sleep(1200)
+                shot("launcher-09-resized-home")
+                note("resize attempt finished")
+            } else {
+                note("placed widget object not found for resize attempt")
+            }
         } catch (e: Exception) {
             note("launcher placement attempt threw: ${e.javaClass.simpleName}: ${e.message}")
             try {

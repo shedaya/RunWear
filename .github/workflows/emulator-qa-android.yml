@@ -197,8 +197,17 @@ jobs:
           adb -s emulator-5556 exec-out screencap -p > "$RUNNER_TEMP/wear-emuqa/wear-01-first-screen.png"
           adb -s emulator-5556 shell uiautomator dump /sdcard/wear-window.xml || true
           adb -s emulator-5556 pull /sdcard/wear-window.xml "$RUNNER_TEMP/wear-emuqa/" || true
-          sleep 8
+          # Run 5 evidence: the wear app still showed "Starting..." at
+          # +12 s and +20 s (it has no paired phone on an emulator).
+          # Give it a long settle and a third capture, and keep the
+          # logcat so the report can say what it was waiting on.
+          sleep 45
           adb -s emulator-5556 exec-out screencap -p > "$RUNNER_TEMP/wear-emuqa/wear-02-settled.png"
+          sleep 45
+          adb -s emulator-5556 exec-out screencap -p > "$RUNNER_TEMP/wear-emuqa/wear-03-long-settle.png"
+          adb -s emulator-5556 shell uiautomator dump /sdcard/wear-window2.xml || true
+          adb -s emulator-5556 pull /sdcard/wear-window2.xml "$RUNNER_TEMP/wear-emuqa/" || true
+          adb -s emulator-5556 logcat -d > "$RUNNER_TEMP/wear-emuqa/wear-logcat.txt" || true
           adb -s emulator-5556 emu kill || true
 
       - name: Upload wear emulator evidence
