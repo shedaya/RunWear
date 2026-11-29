@@ -111,6 +111,21 @@ class EmulatorQaTest {
         return crash
     }
 
+    /** Tap "While using the app" in the system location dialog if it is up. */
+    private fun grantSystemLocationDialog(timeoutMs: Long = 8000): Boolean {
+        val whileUsing = device.wait(
+            Until.findObject(By.textContains("While using the app")), timeoutMs
+        ) ?: device.findObject(By.textContains("Only this time"))
+        return if (whileUsing != null) {
+            whileUsing.click()
+            note("granted location in system dialog")
+            SystemClock.sleep(2500)
+            true
+        } else {
+            false
+        }
+    }
+
     private fun launchApp() {
         val intent = appContext.packageManager.getLaunchIntentForPackage(appPackage)
             ?: Intent(Intent.ACTION_MAIN).setPackage(appPackage)
@@ -133,15 +148,7 @@ class EmulatorQaTest {
         if (hasText("Grant Location Access")) {
             note("permission gate is the first screen")
             tapText("Grant Location Access")
-            // System permission dialog (permissioncontroller package).
-            val whileUsing = device.wait(
-                Until.findObject(By.textContains("While using the app")), 8000
-            ) ?: device.findObject(By.textContains("Only this time"))
-            if (whileUsing != null) {
-                whileUsing.click()
-                note("granted location in system dialog")
-                SystemClock.sleep(2500)
-            } else {
+            if (!grantSystemLocationDialog()) {
                 note("system permission dialog not found")
                 shot("01b-permission-dialog-missing")
             }
@@ -158,7 +165,16 @@ class EmulatorQaTest {
             when {
                 hasText("Use My Location") -> {
                     shot("02-onboarding-$guard-location")
-                    if (!tapText("Use My Location")) tapText("Set a City Instead")
+                    if (tapText("Use My Location")) {
+                        // The system permission dialog fires from this
+                        // tap (run 3 evidence: it stayed up through the
+                        // "today" screenshots when unhandled).
+                        if (!grantSystemLocationDialog()) {
+                            note("no system dialog after Use My Location")
+                        }
+                    } else {
+                        tapText("Set a City Instead")
+                    }
                 }
                 hasText("See My Outfit") -> {
                     shot("02-onboarding-$guard-ready")
@@ -182,6 +198,9 @@ class EmulatorQaTest {
             SystemClock.sleep(1500)
         }
 
+        // If a system dialog is still up (late grant), clear it before
+        // judging the today screen.
+        grantSystemLocationDialog(3000)
         // Weather/recommendation load can take a while on a cold emulator.
         SystemClock.sleep(8000)
         shot("03-today-look")
@@ -329,14 +348,17 @@ class EmulatorQaTest {
             250 to 190,   // LARGE
             400 to 200    // max resize footprint
         )
-        val testContext = instrumentation.context
         for ((wDp, hDp) in sizes) {
-            val intent = Intent(testContext, WidgetHostActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                putExtra(WidgetHostActivity.EXTRA_W, wDp)
-                putExtra(WidgetHostActivity.EXTRA_H, hDp)
-            }
-            testContext.startActivity(intent)
+            // Launch via the shell: startActivity from the instrumentation
+            // context never brought the host forward in run 3 (the
+            // screenshots showed the launcher), while `am start` runs as
+            // the shell user and reliably starts exported activities.
+            val amOut = device.executeShellCommand(
+                "am start -W -n com.runwear.wear.test/com.runwear.app.qa.WidgetHostActivity" +
+                    " --ei qa_w $wDp --ei qa_h $hDp"
+            )
+            note("am start host ${wDp}x$hDp -> ${amOut.trim().replace("\n", " | ")}")
+            device.wait(Until.hasObject(By.pkg("com.runwear.wear.test")), 10000)
             val bound = device.wait(
                 Until.findObject(By.textContains("WIDGET_STATUS:")), 20000
             )
@@ -377,13 +399,23 @@ class EmulatorQaTest {
             }
             SystemClock.sleep(2000)
             shot("launcher-02-widget-tray")
+            // The tray is an alphabetical app list; RunWear sits far
+            // down it (run 3 evidence: first page ends at "Drive").
+            var trayScrolls = 0
+            while (!hasText("RunWear") && trayScrolls < 10) {
+                device.swipe(w / 2, (h * 0.8).toInt(), w / 2, (h * 0.35).toInt(), 16)
+                SystemClock.sleep(900)
+                trayScrolls++
+            }
+            note("tray scrolled $trayScrolls times; RunWear visible=${hasText("RunWear")}")
             // Expand the RunWear row if present.
             if (hasText("RunWear")) {
                 tapText("RunWear")
                 SystemClock.sleep(1500)
                 shot("launcher-03-runwear-expanded")
             }
-            val widgetItem = device.findObject(By.descContains("Weather and outfit"))
+            val widgetItem = device.findObject(By.textContains("Running Outfit"))
+                ?: device.findObject(By.descContains("Weather and outfit"))
                 ?: device.findObject(By.textContains("Weather and outfit"))
             if (widgetItem == null) {
                 note("launcher: RunWear widget item not found in tray")
