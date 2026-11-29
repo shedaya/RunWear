@@ -152,6 +152,12 @@ jobs:
         run: |
           set -x
           export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          # Pin the AVD home for BOTH avdmanager (Java) and the emulator
+          # binary: they resolve it differently when ANDROID_SDK_HOME is
+          # set, and run 4 created the AVD where the emulator never
+          # looked (list-avds came back empty).
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           [ -x "$SDKMANAGER" ] || SDKMANAGER=sdkmanager
           yes | "$SDKMANAGER" "system-images;android-34;android-wear;x86_64" "emulator" || \
@@ -171,6 +177,8 @@ jobs:
           echo no | "$AVDMANAGER" create avd -n rwqa-wear -k "$PKG" -d "wearos_large_round" --force || \
             echo no | "$AVDMANAGER" create avd -n rwqa-wear -k "$PKG" -d "wearos_small_round" --force || \
             echo no | "$AVDMANAGER" create avd -n rwqa-wear -k "$PKG" -d "wearos_square" --force
+          ls -la "$ANDROID_AVD_HOME" || true
+          "$AVDMANAGER" list avd || true
           "$ANDROID_HOME/emulator/emulator" -list-avds
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -qx "rwqa-wear"
           "$ANDROID_HOME/emulator/emulator" -avd rwqa-wear -port 5556 \
