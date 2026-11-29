@@ -164,14 +164,13 @@ jobs:
           AVDMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
           [ -x "$AVDMANAGER" ] || AVDMANAGER=avdmanager
           "$AVDMANAGER" list device | grep -i wear || true
-          # Device-profile strategy: named wear profiles first, then the
-          # custom-hardware-profile prompt answered with defaults, then
-          # a phone profile as the last resort (the wear image still
-          # boots; only the hardware frame differs).
-          echo no | "$AVDMANAGER" create avd -n rwqa-wear -k "$PKG" -d "wear_6" --force || \
-            echo no | "$AVDMANAGER" create avd -n rwqa-wear -k "$PKG" -d "wear_5" --force || \
-            printf 'yes\n%.0s' $(seq 1 60) | "$AVDMANAGER" create avd -n rwqa-wear -k "$PKG" --force || \
-            echo no | "$AVDMANAGER" create avd -n rwqa-wear -k "$PKG" -d "pixel_6" --force
+          # Device profiles on current cmdline-tools are named
+          # wearos_* (the older wear_5/wear_6 ids no longer exist, and
+          # a phone profile makes avdmanager demand a custom hardware
+          # profile and abort). Large Round is the primary target.
+          echo no | "$AVDMANAGER" create avd -n rwqa-wear -k "$PKG" -d "wearos_large_round" --force || \
+            echo no | "$AVDMANAGER" create avd -n rwqa-wear -k "$PKG" -d "wearos_small_round" --force || \
+            echo no | "$AVDMANAGER" create avd -n rwqa-wear -k "$PKG" -d "wearos_square" --force
           "$ANDROID_HOME/emulator/emulator" -list-avds
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -qx "rwqa-wear"
           "$ANDROID_HOME/emulator/emulator" -avd rwqa-wear -port 5556 \
