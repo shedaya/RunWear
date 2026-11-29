@@ -89,41 +89,37 @@ final class WalkthroughUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 4)
         snap("01-first-screen")
 
-        // Location gate / onboarding entry.
-        if exists(containing: "Use My Location") {
-            snap("02-onboarding-location-choice")
-            tapButton(containing: "Use My Location")
-            handleSpringboardAlert(allow: true)
-        } else if exists(containing: "location") {
-            // App-level permission gate (ContentView's LocationPermissionView).
-            snap("02-location-gate")
-            if tapButton(containing: "Allow") || tapButton(containing: "Enable") || tapButton(containing: "Continue") {
-                handleSpringboardAlert(allow: true)
+        // Onboarding, in the app's real order (OnboardingView):
+        // welcome ("Get Started") -> preferences ("Make it yours",
+        // "Continue") -> location ("Use My Location" fires the system
+        // prompt; "Set a City Instead" is the alternate door) ->
+        // first look ("See My Outfit"). Advance through whatever is
+        // presented, screenshotting each step; stop when today's
+        // content (a temperature) is on screen.
+        let advanceLabels = ["Get Started", "Use My Location", "Continue",
+                             "See My Outfit", "Next", "Skip", "Done"]
+        for step in 0..<10 {
+            if exists(containing: "°") { break }
+            snap(String(format: "02-onboarding-step-%02d", step))
+            var advanced = false
+            for label in advanceLabels {
+                if exists(containing: label) {
+                    if tapButton(containing: label, timeout: 2) {
+                        advanced = true
+                        if label == "Use My Location" {
+                            handleSpringboardAlert(allow: true)
+                        }
+                        break
+                    }
+                }
             }
-        }
-        Thread.sleep(forTimeInterval: 3)
-        snap("03-after-location")
-
-        // Onboarding steps: advance through whatever is presented.
-        for step in 0..<6 {
-            if exists(containing: "See My Outfit") {
-                snap("04-onboarding-final-\(step)")
-                tapButton(containing: "See My Outfit")
-                break
-            } else if exists(containing: "Continue") {
-                snap("04-onboarding-step-\(step)")
-                if !tapButton(containing: "Continue", timeout: 2) { break }
-            } else if exists(containing: "Next") {
-                snap("04-onboarding-step-\(step)")
-                if !tapButton(containing: "Next", timeout: 2) { break }
-            } else if exists(containing: "Skip") {
-                snap("04-onboarding-step-\(step)")
-                if !tapButton(containing: "Skip", timeout: 2) { break }
-            } else {
+            if !advanced {
+                log("onboarding: no advance control found at step \(step)")
                 break
             }
-            Thread.sleep(forTimeInterval: 2)
+            Thread.sleep(forTimeInterval: 3)
         }
+        snap("03-after-onboarding")
 
         // Today's look: weather fetch on a cold simulator can be slow.
         var waited: TimeInterval = 0
