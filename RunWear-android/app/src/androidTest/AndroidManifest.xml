@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  androidTest manifest: declares the QA widget-host activity inside the
+  test APK so the emulator QA suite can host the real app widget at
+  exact dp footprints. Test-only; never part of the shipped app.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <activity
+            android:name="com.runwear.app.qa.WidgetHostActivity"
+            android:exported="true"
+            android:label="QA Widget Host" />
+    </application>
+
+</manifest>
