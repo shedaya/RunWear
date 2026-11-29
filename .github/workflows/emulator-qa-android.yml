@@ -59,7 +59,10 @@ jobs:
             :wear:testDebugUnitTest \
             2>&1 | tee "$RUNNER_TEMP/gradle-renders.log"
           mkdir -p "$RUNNER_TEMP/robolectric-renders"
-          find app/build/render-out wear/build/render-out -name '*.png' \
+          # The render tests use several output dirs (render-out,
+          # render-out-da13, render-out-picker-watch, ...); collect
+          # every PNG under any of them in either module.
+          find app/build wear/build -path '*render-out*' -name '*.png' \
             -exec cp {} "$RUNNER_TEMP/robolectric-renders/" \; 2>/dev/null || true
           ls -la "$RUNNER_TEMP/robolectric-renders" || true
 
@@ -80,6 +83,8 @@ jobs:
           force-avd-creation: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
           disable-animations: true
+          # NOTE: android-emulator-runner executes the script ONE LINE
+          # per sh -c — no line continuations or multi-line constructs.
           script: |
             set -x
             adb shell settings put global window_animation_scale 0
@@ -91,13 +96,9 @@ jobs:
             adb install -r -t RunWear-android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             # Let the QA host activity bind the app widget without the
             # consent round-trip if the platform allows it (CTS-style).
-            adb shell cmd appwidget grantbind --package com.runwear.wear.test --user 0 || \
-              adb shell appwidget grantbind --package com.runwear.wear.test --user 0 || true
+            adb shell cmd appwidget grantbind --package com.runwear.wear.test --user 0 || adb shell appwidget grantbind --package com.runwear.wear.test --user 0 || true
             adb shell pm clear com.runwear.wear || true
-            adb shell am instrument -w -r \
-              -e class com.runwear.app.qa.EmulatorQaTest \
-              com.runwear.wear.test/androidx.test.runner.AndroidJUnitRunner \
-              2>&1 | tee "$RUNNER_TEMP/instrument.log"
+            adb shell am instrument -w -r -e class com.runwear.app.qa.EmulatorQaTest com.runwear.wear.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$RUNNER_TEMP/instrument.log"
             mkdir -p "$RUNNER_TEMP/emuqa"
             adb pull /sdcard/Android/data/com.runwear.wear/files/emuqa "$RUNNER_TEMP/emuqa/" || true
             ls -la "$RUNNER_TEMP/emuqa/emuqa" || ls -la "$RUNNER_TEMP/emuqa" || true
@@ -150,19 +151,29 @@ jobs:
       - name: Boot Wear emulator, install, capture
         run: |
           set -x
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           [ -x "$SDKMANAGER" ] || SDKMANAGER=sdkmanager
           yes | "$SDKMANAGER" "system-images;android-34;android-wear;x86_64" "emulator" || \
             yes | "$SDKMANAGER" "system-images;android-33;android-wear;x86_64" "emulator"
           IMG34="$ANDROID_HOME/system-images/android-34/android-wear/x86_64"
-          IMG33="$ANDROID_HOME/system-images/android-33/android-wear;x86_64"
+          IMG33="$ANDROID_HOME/system-images/android-33/android-wear/x86_64"
           if [ -d "$IMG34" ]; then PKG="system-images;android-34;android-wear;x86_64";
           else PKG="system-images;android-33;android-wear;x86_64"; fi
           echo "Using wear image package: $PKG"
           AVDMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
           [ -x "$AVDMANAGER" ] || AVDMANAGER=avdmanager
+          "$AVDMANAGER" list device | grep -i wear || true
+          # Device-profile strategy: named wear profiles first, then the
+          # custom-hardware-profile prompt answered with defaults, then
+          # a phone profile as the last resort (the wear image still
+          # boots; only the hardware frame differs).
           echo no | "$AVDMANAGER" create avd -n rwqa-wear -k "$PKG" -d "wear_6" --force || \
-            echo no | "$AVDMANAGER" create avd -n rwqa-wear -k "$PKG" --force
+            echo no | "$AVDMANAGER" create avd -n rwqa-wear -k "$PKG" -d "wear_5" --force || \
+            printf 'yes\n%.0s' $(seq 1 60) | "$AVDMANAGER" create avd -n rwqa-wear -k "$PKG" --force || \
+            echo no | "$AVDMANAGER" create avd -n rwqa-wear -k "$PKG" -d "pixel_6" --force
+          "$ANDROID_HOME/emulator/emulator" -list-avds
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -qx "rwqa-wear"
           "$ANDROID_HOME/emulator/emulator" -avd rwqa-wear -port 5556 \
             -no-window -no-audio -gpu swiftshader_indirect -no-snapshot -no-boot-anim &
           adb -s emulator-5556 wait-for-device
