@@ -135,6 +135,12 @@ jobs:
           echo "xcodebuild test exit: $code"
           exit "$code"
 
+      - name: Dump simulator log (RWDIAG first-look checkpoints)
+        if: always()
+        run: |
+          xcrun simctl spawn "$SIM_UDID" log show --last 20m --style compact --predicate 'subsystem == "com.runwear.diag"' > "$RUNNER_TEMP/simlog-rwdiag.txt" 2>&1 || true
+          wc -l "$RUNNER_TEMP/simlog-rwdiag.txt" || true
+
       - name: Export walkthrough screenshots
         if: always()
         run: |
@@ -174,6 +180,7 @@ jobs:
             ${{ runner.temp }}/qa-screenshots
             ${{ runner.temp }}/xcodebuild-uiqa.log
             ${{ runner.temp }}/xcodebuild-widgets.log
+            ${{ runner.temp }}/simlog-rwdiag.txt
             RunWear-iOS/render-artefacts
           if-no-files-found: ignore
 

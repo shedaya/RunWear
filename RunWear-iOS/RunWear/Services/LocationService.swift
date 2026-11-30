@@ -1,5 +1,10 @@
 import Foundation
 import CoreLocation
+import OSLog
+
+/// RWDIAG (temporary, QA branch only — RW-EMU-1 diagnosis): unified-log
+/// checkpoints for the first-look chain, subsystem com.runwear.diag.
+let rwDiagLog = Logger(subsystem: "com.runwear.diag", category: "firstlook")
 
 // MARK: - RW-93: the launch-gate decision
 //
@@ -55,6 +60,7 @@ class LocationService: NSObject, ObservableObject {
         // callback lands, and onboarding's location step branched
         // on that stale value.
         authorizationStatus = locationManager.authorizationStatus
+        rwDiagLog.info("LocationService init: seeded authorizationStatus=\(self.authorizationStatus.rawValue, privacy: .public)")
         // RW-93: a seeded DETERMINED status is a resolution; a
         // seeded .notDetermined is not (it may be the cold-launch
         // transient) — the delegate callback below resolves it.
@@ -62,10 +68,12 @@ class LocationService: NSObject, ObservableObject {
     }
 
     func requestPermission() {
+        rwDiagLog.info("requestPermission() called")
         locationManager.requestWhenInUseAuthorization()
     }
 
     func requestLocation() {
+        rwDiagLog.info("requestLocation() called")
         locationError = nil
         locationManager.requestLocation()
     }
@@ -151,6 +159,7 @@ class LocationService: NSObject, ObservableObject {
 
 extension LocationService: CLLocationManagerDelegate {
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        rwDiagLog.info("didUpdateLocations: count=\(locations.count, privacy: .public) last=\(locations.last?.coordinate.latitude ?? -999, privacy: .public),\(locations.last?.coordinate.longitude ?? -999, privacy: .public)")
         Task { @MainActor in
             // RW-162 G2: a delivery batch is chronological —
             // its LAST fix is the newest. The pre-fix code took
@@ -162,13 +171,16 @@ extension LocationService: CLLocationManagerDelegate {
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        rwDiagLog.info("didFailWithError: \(error.localizedDescription, privacy: .public)")
         Task { @MainActor in
             receiveError(error)
         }
     }
 
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        rwDiagLog.info("locationManagerDidChangeAuthorization fired")
         Task { @MainActor in
+            rwDiagLog.info("authorization resolved: status=\(manager.authorizationStatus.rawValue, privacy: .public)")
             authorizationStatus = manager.authorizationStatus
             // RW-93: the first callback resolves this launch's
             // authorization, whatever it reports.
