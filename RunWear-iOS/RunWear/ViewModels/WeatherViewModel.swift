@@ -2,6 +2,10 @@ import Foundation
 import CoreLocation
 import SwiftUI
 import WidgetKit
+import OSLog
+
+/// RWDIAG (temporary, QA branch only — RW-EMU-1 diagnosis).
+private let rwDiagLogVM = Logger(subsystem: "com.runwear.diag", category: "firstlook")
 
 /// Persistence for the user's manually chosen location — the iOS
 /// counterpart of Android's PreferencesRepository.SavedLocation,
@@ -390,7 +394,7 @@ class WeatherViewModel: ObservableObject {
     // MARK: - Public Methods
 
     func fetchWeather(for location: CLLocation) async {
-        rwDiagLog.info("fetchWeather entry: \(location.coordinate.latitude, privacy: .public),\(location.coordinate.longitude, privacy: .public)")
+        rwDiagLogVM.info("fetchWeather entry: \(location.coordinate.latitude, privacy: .public),\(location.coordinate.longitude, privacy: .public)")
         fetchEpoch += 1
         let epoch = fetchEpoch
         isLoading = true
@@ -408,7 +412,7 @@ class WeatherViewModel: ObservableObject {
                 latitude: location.coordinate.latitude,
                 longitude: location.coordinate.longitude
             )
-            rwDiagLog.info("fetchWeather: weather fetch returned")
+            rwDiagLogVM.info("fetchWeather: weather fetch returned")
             // S6-28: a superseded fetch commits nothing.
             guard epoch == fetchEpoch else { return }
 
@@ -457,7 +461,7 @@ class WeatherViewModel: ObservableObject {
             await loadHeroImage()
 
         } catch {
-            rwDiagLog.info("fetchWeather: threw \(error.localizedDescription, privacy: .public)")
+            rwDiagLogVM.info("fetchWeather: threw \(error.localizedDescription, privacy: .public)")
             // GEN-5 (RW-29 FA-15): the error surface speaks in
             // authored words (design-spec §17 / frame 47: name
             // the failure and what is safe) — never the raw
