@@ -302,4 +302,10 @@ Setiap lari, diingat — lari, apa pun cuacanya. #RunAnyWear · @runwear.ai</str
     <string name="share_render_dirty">Kartu ini tidak ter-render dengan bersih — coba lagi</string>
     <string name="share_look_failed">%1$s kamu tidak dapat dibuat.</string>
     <string name="share_look_making">Membuat %1$s kamu…</string>
+    <string name="loc_fail_no_fix">Lokasi aktif, tetapi ponsel Anda belum bisa menentukan posisi Anda. Coba lagi sebentar lagi.</string>
+    <string name="firstlook_fail_title">Kami tidak dapat memperoleh lokasi Anda</string>
+    <string name="firstlook_escape">Terlalu lama? Masukkan kota sebagai gantinya</string>
+    <string name="firstlook_empty_title">Belum ada apa-apa di sini</string>
+    <string name="firstlook_empty_body">Tampilan pertama Anda belum dimuat. Coba lagi, atau tetapkan kota untuk memulai.</string>
+    <string name="firstlook_weather_timeout">Prakiraan Anda terlalu lama dimuat. Periksa koneksi Anda dan coba lagi.</string>
 </resources>

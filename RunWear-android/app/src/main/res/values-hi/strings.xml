@@ -302,4 +302,10 @@
     <string name="share_render_dirty">यह कार्ड साफ़ तौर पर नहीं बना — फिर से कोशिश करें</string>
     <string name="share_look_failed">आपका %1$s नहीं बनाया जा सका।</string>
     <string name="share_look_making">आपका %1$s बनाया जा रहा है…</string>
+    <string name="loc_fail_no_fix">लोकेशन चालू है, लेकिन आपका फ़ोन अभी यह ठीक से नहीं बता पा रहा कि आप कहाँ हैं। कुछ देर बाद फिर कोशिश करें।</string>
+    <string name="firstlook_fail_title">हम आपकी लोकेशन नहीं पा सके</string>
+    <string name="firstlook_escape">बहुत देर हो रही है? इसके बजाय कोई शहर दर्ज करें</string>
+    <string name="firstlook_empty_title">यहाँ अभी कुछ नहीं है</string>
+    <string name="firstlook_empty_body">आपका पहला लुक अभी लोड नहीं हुआ है। फिर से कोशिश करें, या शुरू करने के लिए कोई शहर चुनें।</string>
+    <string name="firstlook_weather_timeout">आपका पूर्वानुमान लोड होने में बहुत समय ले रहा है। अपना कनेक्शन जांचें और फिर कोशिश करें।</string>
 </resources>

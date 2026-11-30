@@ -58,6 +58,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -2113,12 +2114,25 @@ fun HeroMainScreen(
             // load runs (the low-contrast shimmer read as a black screen),
             // the error screen only when a load actually failed with
             // nothing to show.
+            // RW-EMU-1: the skeleton carries the escape affordance
+            // (Set a City Instead) from the first frame, and its
+            // status line follows the chain's step state.
             uiState.isLoading -> HomeSkeletonScreen(
-                statusText = loadingStatusText(uiState.hasLocationPermission, uiState.locationName)
+                statusText = loadingStatusText(
+                    uiState.firstLookStep, uiState.hasLocationPermission, uiState.locationName
+                ),
+                onSetCityInstead = { showLocationPicker = true }
             )
             uiState.error != null -> HeroErrorScreen(uiState.error, onRefresh)
-            else -> HomeSkeletonScreen(
-                statusText = loadingStatusText(uiState.hasLocationPermission, uiState.locationName)
+            // RW-EMU-1: this branch used to render the loading
+            // skeleton for ANY remaining state — including the
+            // finished, failed first look — which is the masking
+            // that made the dead end permanent (diagnosis §3). The
+            // remaining state (not loading, no error, no content)
+            // is an explicit empty state with both doors out.
+            else -> HomeEmptyState(
+                onRetry = onRefresh,
+                onSetCityInstead = { showLocationPicker = true }
             )
         }
 
@@ -3437,6 +3451,80 @@ private fun PersonalHeroFlagSheet(
                     .clickable { onDismiss() }
                     .padding(vertical = 14.dp)
             )
+        }
+    }
+}
+
+/**
+ * RW-EMU-1: the explicit empty state for "not loading, no error,
+ * no content". Before the fix this state fell into the root's
+ * catch-all branch and rendered the loading skeleton — the masking
+ * half of the first-look dead end (diagnosis §3). It is now a real
+ * surface with both doors out: Retry, and Set a City Instead into
+ * the manual picker.
+ */
+@Composable
+private fun HomeEmptyState(
+    onRetry: () -> Unit,
+    onSetCityInstead: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(RunWearColors.Background),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(32.dp)
+        ) {
+            Text(
+                com.runwear.app.i18n.AppStrings.firstLookEmptyTitle(),
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = RunWearColors.TextPrimary,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                com.runwear.app.i18n.AppStrings.firstLookEmptyBody(),
+                style = MaterialTheme.typography.bodyLarge,
+                color = RunWearColors.TextSecondary,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(24.dp))
+            Button(
+                onClick = onRetry,
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = RunWearColors.Primary
+                ),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Text(
+                    com.runwear.app.i18n.AppStrings.tryAgain(),
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 16.sp
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(
+                onClick = onSetCityInstead,
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                shape = RoundedCornerShape(16.dp),
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp, RunWearColors.SurfaceElevated
+                ),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = RunWearColors.TextPrimary
+                )
+            ) {
+                Text(
+                    com.runwear.app.i18n.AppStrings.setCityInstead(),
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 16.sp
+                )
+            }
         }
     }
 }

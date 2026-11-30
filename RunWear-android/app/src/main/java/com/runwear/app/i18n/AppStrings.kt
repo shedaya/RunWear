@@ -108,4 +108,23 @@ object AppStrings {
     @Composable fun weatherLabelPrecip(): String = stringResource(R.string.weather_label_precip)
     @Composable fun weatherPrecipValue(percent: Int): String =
         stringResource(R.string.weather_precip_value, percent)
+
+    // ── RW-EMU-1: first-look failure surface ───────────────────
+    @Composable fun firstLookFailTitle(): String = stringResource(R.string.firstlook_fail_title)
+    @Composable fun firstLookEscape(): String = stringResource(R.string.firstlook_escape)
+    @Composable fun firstLookEmptyTitle(): String = stringResource(R.string.firstlook_empty_title)
+    @Composable fun firstLookEmptyBody(): String = stringResource(R.string.firstlook_empty_body)
+    @Composable fun setCityInstead(): String = stringResource(R.string.onb_location_cta_secondary)
+
+    /** The localized plain-language account of a location failure, by reason. */
+    @Composable
+    fun locFailReason(reason: com.runwear.shared.util.LocationErrorReason): String =
+        stringResource(
+            when (reason) {
+                com.runwear.shared.util.LocationErrorReason.PERMISSION_DENIED -> R.string.loc_fail_permission
+                com.runwear.shared.util.LocationErrorReason.TIMEOUT -> R.string.loc_fail_timeout
+                com.runwear.shared.util.LocationErrorReason.NO_FIX -> R.string.loc_fail_no_fix
+                com.runwear.shared.util.LocationErrorReason.UNAVAILABLE -> R.string.loc_fail_unavailable
+            }
+        )
 }

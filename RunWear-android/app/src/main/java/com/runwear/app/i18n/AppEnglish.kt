@@ -96,6 +96,16 @@ object AppEnglish {
     const val LOC_FAIL_TIMEOUT = "We couldn't get a fix on your location. Try again in a moment."
     const val LOC_FAIL_UNAVAILABLE =
         "Your current location isn't available right now. Try again in a moment."
+    const val LOC_FAIL_NO_FIX =
+        "Location is on, but your phone can't pin down where you are yet. Try again in a moment."
+    // RW-EMU-1: the first-look failure surface + skeleton escape + empty state.
+    const val FIRSTLOOK_FAIL_TITLE = "We couldn't get your location"
+    const val FIRSTLOOK_ESCAPE = "Taking too long? Enter a city instead"
+    const val FIRSTLOOK_EMPTY_TITLE = "Nothing here yet"
+    const val FIRSTLOOK_EMPTY_BODY =
+        "Your first look hasn't loaded. Try again, or set a city to get started."
+    const val FIRSTLOOK_WEATHER_TIMEOUT =
+        "Your forecast is taking too long to load. Check your connection and try again."
     const val LOC_FINDING = "Finding your location…"
     const val CAT_BASE_LAYER = "Base Layer"
     const val CAT_MID_LAYER = "Mid Layer"
@@ -256,6 +266,7 @@ object AppStringsPure {
     fun locFailPermission(): String = AppEnglish.LOC_FAIL_PERMISSION
     fun locFailTimeout(): String = AppEnglish.LOC_FAIL_TIMEOUT
     fun locFailUnavailable(): String = AppEnglish.LOC_FAIL_UNAVAILABLE
+    fun locFailNoFix(): String = AppEnglish.LOC_FAIL_NO_FIX
     fun locFinding(): String = AppEnglish.LOC_FINDING
     fun catBaseLayer(): String = AppEnglish.CAT_BASE_LAYER
     fun catMidLayer(): String = AppEnglish.CAT_MID_LAYER

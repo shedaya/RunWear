@@ -302,4 +302,10 @@ Cada salida, recordada: corre, haga el clima que haga. #RunAnyWear · @runwear.a
     <string name="share_render_dirty">Esta tarjeta no se renderizó bien: inténtalo de nuevo</string>
     <string name="share_look_failed">Tu %1$s no se pudo crear.</string>
     <string name="share_look_making">Creando tu %1$s…</string>
+    <string name="loc_fail_no_fix">La ubicación está activada, pero tu teléfono aún no puede determinar dónde estás. Inténtalo de nuevo en un momento.</string>
+    <string name="firstlook_fail_title">No pudimos obtener tu ubicación</string>
+    <string name="firstlook_escape">¿Tarda demasiado? Introduce una ciudad en su lugar</string>
+    <string name="firstlook_empty_title">Aún no hay nada aquí</string>
+    <string name="firstlook_empty_body">Tu primer look aún no se ha cargado. Inténtalo de nuevo o elige una ciudad para empezar.</string>
+    <string name="firstlook_weather_timeout">Tu pronóstico tarda demasiado en cargar. Comprueba tu conexión e inténtalo de nuevo.</string>
 </resources>

@@ -302,4 +302,10 @@ Chaque course, en mémoire — courez, qu\'il fasse beau ou non. #RunAnyWear · 
     <string name="share_render_dirty">Cette carte ne s\'est pas générée proprement — réessayez</string>
     <string name="share_look_failed">Votre %1$s n\'a pas pu être créé.</string>
     <string name="share_look_making">Création de votre %1$s…</string>
+    <string name="loc_fail_no_fix">La localisation est activée, mais votre téléphone ne parvient pas encore à déterminer où vous êtes. Réessayez dans un instant.</string>
+    <string name="firstlook_fail_title">Nous n\'avons pas pu obtenir votre position</string>
+    <string name="firstlook_escape">C\'est trop long ? Saisissez plutôt une ville</string>
+    <string name="firstlook_empty_title">Rien ici pour le moment</string>
+    <string name="firstlook_empty_body">Votre premier look ne s\'est pas encore chargé. Réessayez, ou choisissez une ville pour commencer.</string>
+    <string name="firstlook_weather_timeout">Vos prévisions mettent trop de temps à se charger. Vérifiez votre connexion et réessayez.</string>
 </resources>

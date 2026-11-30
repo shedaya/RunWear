@@ -302,4 +302,10 @@ Varje löptur, ihågkommen — spring, oavsett väder. #RunAnyWear · @runwear.a
     <string name="share_render_dirty">Det här kortet renderades inte rent — försök igen</string>
     <string name="share_look_failed">Din %1$s kunde inte skapas.</string>
     <string name="share_look_making">Skapar din %1$s…</string>
+    <string name="loc_fail_no_fix">Plats är på, men telefonen kan ännu inte avgöra var du är. Försök igen om en stund.</string>
+    <string name="firstlook_fail_title">Vi kunde inte hämta din plats</string>
+    <string name="firstlook_escape">Tar det för lång tid? Ange en stad i stället</string>
+    <string name="firstlook_empty_title">Inget här ännu</string>
+    <string name="firstlook_empty_body">Din första look har inte laddats ännu. Försök igen, eller ange en stad för att komma igång.</string>
+    <string name="firstlook_weather_timeout">Din prognos tar för lång tid att ladda. Kontrollera din anslutning och försök igen.</string>
 </resources>

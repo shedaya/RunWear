@@ -302,4 +302,10 @@
     <string name="share_render_dirty">การ์ดนี้เรนเดอร์ไม่สะอาด — ลองอีกครั้ง</string>
     <string name="share_look_failed">สร้าง %1$s ของคุณไม่ได้</string>
     <string name="share_look_making">กำลังสร้าง %1$s ของคุณ…</string>
+    <string name="loc_fail_no_fix">ตำแหน่งเปิดอยู่ แต่โทรศัพท์ของคุณยังระบุไม่ได้ว่าคุณอยู่ที่ไหน ลองอีกครั้งในอีกสักครู่</string>
+    <string name="firstlook_fail_title">เราไม่สามารถรับตำแหน่งของคุณได้</string>
+    <string name="firstlook_escape">ใช้เวลานานเกินไปใช่ไหม? ป้อนเมืองแทน</string>
+    <string name="firstlook_empty_title">ยังไม่มีอะไรที่นี่</string>
+    <string name="firstlook_empty_body">ลุคแรกของคุณยังไม่โหลด ลองอีกครั้ง หรือตั้งค่าเมืองเพื่อเริ่มต้น</string>
+    <string name="firstlook_weather_timeout">พยากรณ์ของคุณใช้เวลาโหลดนานเกินไป ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง</string>
 </resources>

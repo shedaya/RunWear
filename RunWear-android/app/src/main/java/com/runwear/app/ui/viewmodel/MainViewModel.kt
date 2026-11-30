@@ -26,6 +26,7 @@ import com.runwear.shared.util.LocationFetchResult
 import com.runwear.shared.util.LocationProvider
 import com.runwear.app.BuildConfig
 import com.runwear.app.feedback.FeedbackBundleFactory
+import com.runwear.app.feedback.FirstLookDiagnostics
 import com.runwear.app.feedback.HeroServeDiagnostics
 import com.runwear.app.feedback.FeedbackCategory
 import com.runwear.app.feedback.FeedbackStore
@@ -130,6 +131,12 @@ data class MainUiState(
     val showLocationSetup: Boolean = false,
     val locationSource: String = "gps", // "gps" or "manual"
     val locationErrorReason: LocationErrorReason? = null,
+    /**
+     * RW-EMU-1: which step of the first look the chain is in —
+     * drives the loading status line (the line must name the step
+     * the load is really on) and the first-look deadline's routing.
+     */
+    val firstLookStep: FirstLookStep = FirstLookStep.IDLE,
     /**
      * RW-141: the explicit "Current location" request's lifecycle
      * (Set Location sheet). Held here — not in the sheet — so the
@@ -801,7 +808,14 @@ class MainViewModel @Inject constructor(
     private suspend fun seedFromLastGood(lat: Double, lon: Double) {
         // WS-2: never paint the seed before the user's preferences
         // (the unit above all) are the state the paint projects from.
-        preferencesApplied.await()
+        // RW-EMU-1: the await is now BOUNDED — if the first
+        // preferences emission has not landed within the bound, the
+        // defined degraded behavior is to proceed UNSEEDED (the
+        // fetch that follows paints with the real preferences)
+        // rather than hang the first look on a deferred that may
+        // never complete.
+        withTimeoutOrNull(SEED_PREFERENCES_TIMEOUT_MS) { preferencesApplied.await() }
+            ?: return
         if (_uiState.value.outfit != null) return
         val lastGood = runCatching { lastGoodStore.read() }.getOrNull() ?: return
         val dLat = lastGood.latitude - lat
@@ -1218,6 +1232,8 @@ class MainViewModel @Inject constructor(
         private const val RATING_TRIGGER_GENERATION = 5
         /** Last-good seeding accepts a snapshot within ~0.05° (~5 km) of the fetch target. */
         private const val SEED_COORD_TOLERANCE_DEG = 0.05
+        /** RW-EMU-1: bound on seedFromLastGood's preferences await. */
+        private const val SEED_PREFERENCES_TIMEOUT_MS = 3_000L
         /** Time box for the AI hero lookup; past it the session keeps the default hero. */
         private const val HERO_RESOLVE_TIMEOUT_MS = 2_000L
         /**
@@ -1231,6 +1247,101 @@ class MainViewModel @Inject constructor(
         private const val PERSONAL_POLL_INTERVAL_MS = 15_000L
     }
     
+    // ── RW-EMU-1: first-look deadline + outcome record ─────────────
+    //
+    // The first look gets ONE deadline from the start of its load:
+    // whichever step is still outstanding when it fires is replaced
+    // by that step's failure form (FirstLookPolicy). The loading
+    // skeleton thereby has a maximum lifetime. Every first-look
+    // outcome — content, or a failure form — is also filed as an
+    // automated diagnostics record (FirstLookDiagnostics), so a
+    // recurrence is visible in data, not only on camera.
+
+    private var firstLookDeadlineJob: Job? = null
+    private var firstLookStartedAtMs: Long = 0L
+
+    /** Mark the chain's current step; arm the deadline on first entry. */
+    private fun beginFirstLook(step: FirstLookStep) {
+        _uiState.update { it.copy(firstLookStep = step) }
+        if (_uiState.value.outfit != null) return
+        if (firstLookDeadlineJob?.isActive == true) return
+        firstLookStartedAtMs = System.currentTimeMillis()
+        firstLookDeadlineJob = viewModelScope.launch {
+            delay(FirstLookPolicy.DEADLINE_MS)
+            onFirstLookDeadline()
+        }
+    }
+
+    private fun onFirstLookDeadline() {
+        val state = _uiState.value
+        when (FirstLookPolicy.deadlineAction(
+            hasContent = state.outfit != null,
+            failureAlreadyShown = state.showLocationSetup || state.error != null,
+            hasPlace = currentLat != null
+        )) {
+            FirstLookPolicy.DeadlineAction.NONE -> Unit
+            FirstLookPolicy.DeadlineAction.TO_LOCATION_FAILURE -> {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        showLocationSetup = true,
+                        locationErrorReason = LocationErrorReason.TIMEOUT
+                    )
+                }
+                fileFirstLookDiagnostics(
+                    step = state.firstLookStep, outcome = "deadline", bucket = "timeout"
+                )
+            }
+            FirstLookPolicy.DeadlineAction.TO_WEATHER_FAILURE -> {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        error = com.runwear.app.i18n.AppEnglish.FIRSTLOOK_WEATHER_TIMEOUT
+                    )
+                }
+                fileFirstLookDiagnostics(
+                    step = FirstLookStep.WEATHER, outcome = "deadline", bucket = "weather_timeout"
+                )
+            }
+        }
+    }
+
+    /** First content landed: close the first look and record it. */
+    private fun onFirstContentReached() {
+        firstLookDeadlineJob?.cancel()
+        firstLookDeadlineJob = null
+        if (firstLookStartedAtMs > 0L) {
+            fileFirstLookDiagnostics(
+                step = _uiState.value.firstLookStep, outcome = "content", bucket = "none"
+            )
+            firstLookStartedAtMs = 0L
+        }
+        _uiState.update { it.copy(firstLookStep = FirstLookStep.IDLE) }
+    }
+
+    private fun fileFirstLookDiagnostics(
+        step: FirstLookStep,
+        outcome: String,
+        bucket: String
+    ) {
+        val durationMs =
+            if (firstLookStartedAtMs > 0L) System.currentTimeMillis() - firstLookStartedAtMs
+            else -1L
+        viewModelScope.launch {
+            runCatching {
+                val payload = FirstLookDiagnostics.payload(
+                    step = step.name.lowercase(),
+                    outcome = outcome,
+                    bucket = bucket,
+                    durationMs = durationMs,
+                    appVersion = BuildConfig.VERSION_NAME,
+                    installId = feedbackStore.installId()
+                )
+                telemetryClient.sendFeedbackNow(payload)
+            }
+        }
+    }
+
     /**
      * @param explicitRequest RW-141: true when this fetch answers
      * the user's own "Current location" tap (directly, or via the
@@ -1242,6 +1353,9 @@ class MainViewModel @Inject constructor(
      * its silent saved-place fallback.
      */
     fun fetchCurrentLocation(explicitRequest: Boolean = false) {
+        // RW-EMU-1: the chain is in its LOCATING step — the loading
+        // status line says so, and the first-look deadline arms here.
+        beginFirstLook(FirstLookStep.LOCATING)
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null, showLocationSetup = false) }
 
@@ -1319,12 +1433,23 @@ class MainViewModel @Inject constructor(
                         resolveLocationZone()
                         fetchWeather()
                     } else {
-                        // No fallback - show location setup screen
+                        // No fallback - show location setup screen.
+                        // RW-EMU-1: this state now has a surface —
+                        // the root router renders the location
+                        // failure form for it (MainActivity), and a
+                        // first-look failure is filed for the record.
                         _uiState.update {
                             it.copy(
                                 isLoading = false,
                                 showLocationSetup = true,
                                 locationErrorReason = result.reason
+                            )
+                        }
+                        if (firstLookStartedAtMs > 0L) {
+                            fileFirstLookDiagnostics(
+                                step = FirstLookStep.LOCATING,
+                                outcome = "failed",
+                                bucket = result.reason.name.lowercase()
                             )
                         }
                     }
@@ -1496,6 +1621,11 @@ class MainViewModel @Inject constructor(
         val lat = currentLat ?: return
         val lon = currentLon ?: return
 
+        // RW-EMU-1: a place is known — the chain is in its WEATHER
+        // step (the status line follows; the deadline keeps running
+        // from the first look's start).
+        beginFirstLook(FirstLookStep.WEATHER)
+
         // Dedup: a new fetch supersedes the in-flight one. Triggers stack up
         // (init, preferences collector, foregrounding, NOW tick, user picks)
         // and used to land in completion order — a slow stale fetch could
@@ -1641,6 +1771,10 @@ class MainViewModel @Inject constructor(
                         pendingSource = null
                         pendingPlaceNameResolved = true
                     }
+                    // RW-EMU-1: content is on screen — close the
+                    // first look (cancels the deadline; files the
+                    // outcome when this was the first content).
+                    onFirstContentReached()
 
                     // GEN-5 (RW-28 Addendum 8, Defect 1): every
                     // forecast load re-derives the fill cells (and
@@ -1692,6 +1826,15 @@ class MainViewModel @Inject constructor(
                 },
                 onFailure = { e ->
                     if (e is CancellationException) return@fold
+                    // RW-EMU-1: a first-look weather failure is
+                    // filed (the error surface below is its form).
+                    if (firstLookStartedAtMs > 0L && _uiState.value.outfit == null) {
+                        fileFirstLookDiagnostics(
+                            step = FirstLookStep.WEATHER,
+                            outcome = "failed",
+                            bucket = "weather_error"
+                        )
+                    }
                     _uiState.update { it.copy(isLoading = false, error = e.message ?: com.runwear.app.i18n.AppEnglish.VM_WEATHER_ERROR) }
                     // A failed day suppresses the rating moment (addendum rules).
                     viewModelScope.launch { feedbackStore.markBadDay() }

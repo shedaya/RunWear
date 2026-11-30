@@ -139,6 +139,12 @@
     <string name="loc_fail_permission">Location permission is off. Turn it on to use your current location.</string>
     <string name="loc_fail_timeout">We couldn\'t get a fix on your location. Try again in a moment.</string>
     <string name="loc_fail_unavailable">Your current location isn\'t available right now. Try again in a moment.</string>
+    <string name="loc_fail_no_fix">Location is on, but your phone can\'t pin down where you are yet. Try again in a moment.</string>
+    <string name="firstlook_fail_title">We couldn\'t get your location</string>
+    <string name="firstlook_escape">Taking too long? Enter a city instead</string>
+    <string name="firstlook_empty_title">Nothing here yet</string>
+    <string name="firstlook_empty_body">Your first look hasn\'t loaded. Try again, or set a city to get started.</string>
+    <string name="firstlook_weather_timeout">Your forecast is taking too long to load. Check your connection and try again.</string>
     <string name="loc_finding">Finding your location…</string>
     <string name="loc_recents_hint">Your recent places will wait here — Pick a place once and it joins a short list — home, the office, trip cities — so jumping back takes one tap. Nothing is saved until you choose a place.</string>
     <string name="loc_recents_title">RECENT LOCATIONS</string>

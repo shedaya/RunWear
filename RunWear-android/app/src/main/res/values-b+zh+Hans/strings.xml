@@ -302,4 +302,10 @@
     <string name="share_render_dirty">这张卡片渲染不干净——请重试</string>
     <string name="share_look_failed">你的 %1$s 无法生成。</string>
     <string name="share_look_making">正在生成你的 %1$s…</string>
+    <string name="loc_fail_no_fix">定位已开启，但手机还无法确定您的位置。请稍后再试。</string>
+    <string name="firstlook_fail_title">无法获取您的位置</string>
+    <string name="firstlook_escape">等待太久了？改为输入城市</string>
+    <string name="firstlook_empty_title">这里暂时还没有内容</string>
+    <string name="firstlook_empty_body">您的第一套造型尚未加载。重试，或设置一个城市开始使用。</string>
+    <string name="firstlook_weather_timeout">天气预报加载时间过长。请检查网络连接后重试。</string>
 </resources>

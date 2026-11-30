@@ -302,4 +302,10 @@ Elke loop, onthouden — hardlopen, weer of geen weer. #RunAnyWear · @runwear.a
     <string name="share_render_dirty">Deze kaart is niet netjes gerenderd — probeer het opnieuw</string>
     <string name="share_look_failed">Je %1$s kon niet worden gemaakt.</string>
     <string name="share_look_making">Je %1$s wordt gemaakt…</string>
+    <string name="loc_fail_no_fix">Locatie staat aan, maar je telefoon kan nog niet bepalen waar je bent. Probeer het zo opnieuw.</string>
+    <string name="firstlook_fail_title">We konden je locatie niet ophalen</string>
+    <string name="firstlook_escape">Duurt het te lang? Voer in plaats daarvan een stad in</string>
+    <string name="firstlook_empty_title">Nog niets hier</string>
+    <string name="firstlook_empty_body">Je eerste look is nog niet geladen. Probeer het opnieuw of stel een stad in om te beginnen.</string>
+    <string name="firstlook_weather_timeout">Je weersverwachting laadt te langzaam. Controleer je verbinding en probeer het opnieuw.</string>
 </resources>

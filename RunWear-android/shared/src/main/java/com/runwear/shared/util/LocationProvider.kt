@@ -30,8 +30,38 @@ data class UserLocation(
 
 enum class LocationErrorReason {
     PERMISSION_DENIED,
+    /** The provider never answered within the bound — no callback at all. */
     TIMEOUT,
+    /**
+     * RW-EMU-1: the provider ANSWERED, but there was no fix to give
+     * (a null location from the fresh request and from the last-known
+     * fallback). Distinct from [TIMEOUT]: the right user copy and
+     * retry posture differ — a fix may exist outdoors or in a moment,
+     * where a silent provider points at location services themselves.
+     */
+    NO_FIX,
     UNAVAILABLE
+}
+
+/**
+ * RW-EMU-1: what one fresh-fix attempt actually did, before it is
+ * mapped to a [LocationFetchResult]. The pre-fix code resumed the
+ * same `null` for "the provider answered: no fix" and let the outer
+ * timeout speak for "the provider never answered", then mapped both
+ * to [LocationErrorReason.TIMEOUT] — the two failures were
+ * indistinguishable downstream.
+ */
+sealed interface FreshFixOutcome {
+    data class Fix(val location: UserLocation) : FreshFixOutcome
+    data object AnsweredNoFix : FreshFixOutcome
+}
+
+/** RW-EMU-1: the taxonomy mapping, pure so it is unit-testable. */
+fun freshFixResult(outcome: FreshFixOutcome?): LocationFetchResult = when (outcome) {
+    is FreshFixOutcome.Fix -> LocationFetchResult.Success(outcome.location)
+    FreshFixOutcome.AnsweredNoFix -> LocationFetchResult.Error(LocationErrorReason.NO_FIX)
+    // The bound expired with no outcome at all: the provider never answered.
+    null -> LocationFetchResult.Error(LocationErrorReason.TIMEOUT)
 }
 
 sealed class LocationFetchResult {
@@ -81,22 +111,30 @@ class LocationProvider @Inject constructor(
      */
     suspend fun getLastKnownLocation(): UserLocation? {
         if (!hasLocationPermission()) return null
-        return try {
-            suspendCancellableCoroutine { continuation ->
-                fusedLocationClient.lastLocation
-                    .addOnSuccessListener { location: Location? ->
-                        if (location != null) {
-                            continuation.resume(UserLocation(location.latitude, location.longitude))
-                        } else {
+        // RW-EMU-1: this await was UNBOUNDED — a Play-services Task
+        // that never completes would hang the whole first-look chain
+        // before any timeout machinery started. A last-known fix that
+        // takes more than a few seconds to answer is semantically
+        // "no cached fix", so the bound answers null and the chain
+        // moves on to the fresh fix.
+        return withTimeoutOrNull(LAST_KNOWN_TIMEOUT_MS) {
+            try {
+                suspendCancellableCoroutine { continuation ->
+                    fusedLocationClient.lastLocation
+                        .addOnSuccessListener { location: Location? ->
+                            if (location != null) {
+                                continuation.resume(UserLocation(location.latitude, location.longitude))
+                            } else {
+                                continuation.resume(null)
+                            }
+                        }
+                        .addOnFailureListener {
                             continuation.resume(null)
                         }
-                    }
-                    .addOnFailureListener {
-                        continuation.resume(null)
-                    }
+                }
+            } catch (e: SecurityException) {
+                null
             }
-        } catch (e: SecurityException) {
-            null
         }
     }
 
@@ -153,8 +191,12 @@ class LocationProvider @Inject constructor(
             return LocationFetchResult.Error(LocationErrorReason.PERMISSION_DENIED)
         }
 
-        val result = withTimeoutOrNull(15000L) {
-            suspendCancellableCoroutine<UserLocation?> { continuation ->
+        // RW-EMU-1: the coroutine now resumes a [FreshFixOutcome], so
+        // "the provider answered: no fix" (AnsweredNoFix) is told
+        // apart from the outer bound expiring with no answer at all
+        // (null → TIMEOUT) by [freshFixResult].
+        val outcome = withTimeoutOrNull(15000L) {
+            suspendCancellableCoroutine<FreshFixOutcome> { continuation ->
                 val cancellationTokenSource = CancellationTokenSource()
 
                 continuation.invokeOnCancellation {
@@ -169,34 +211,35 @@ class LocationProvider @Inject constructor(
                         if (location != null) {
                             val userLoc = UserLocation(location.latitude, location.longitude)
                             cacheLocation(userLoc)
-                            continuation.resume(userLoc)
+                            continuation.resume(FreshFixOutcome.Fix(userLoc))
                         } else {
                             // Try last known location as fallback
                             fusedLocationClient.lastLocation.addOnSuccessListener { lastLocation ->
                                 if (lastLocation != null) {
                                     val userLoc = UserLocation(lastLocation.latitude, lastLocation.longitude)
                                     cacheLocation(userLoc)
-                                    continuation.resume(userLoc)
+                                    continuation.resume(FreshFixOutcome.Fix(userLoc))
                                 } else {
-                                    continuation.resume(null)
+                                    continuation.resume(FreshFixOutcome.AnsweredNoFix)
                                 }
                             }.addOnFailureListener {
-                                continuation.resume(null)
+                                continuation.resume(FreshFixOutcome.AnsweredNoFix)
                             }
                         }
                     }.addOnFailureListener {
-                        continuation.resume(null)
+                        continuation.resume(FreshFixOutcome.AnsweredNoFix)
                     }
                 } catch (e: SecurityException) {
-                    continuation.resume(null)
+                    continuation.resume(FreshFixOutcome.AnsweredNoFix)
                 }
             }
         }
 
-        return if (result != null) {
-            LocationFetchResult.Success(result)
-        } else {
-            LocationFetchResult.Error(LocationErrorReason.TIMEOUT)
-        }
+        return freshFixResult(outcome)
+    }
+
+    private companion object {
+        /** RW-EMU-1: bound on the cached-fix await (see getLastKnownLocation). */
+        const val LAST_KNOWN_TIMEOUT_MS = 4_000L
     }
 }

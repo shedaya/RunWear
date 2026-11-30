@@ -302,4 +302,10 @@
     <string name="share_render_dirty">這張卡片算繪不乾淨——請重試</string>
     <string name="share_look_failed">你的 %1$s 無法製作。</string>
     <string name="share_look_making">正在製作你的 %1$s…</string>
+    <string name="loc_fail_no_fix">定位已開啟，但手機還無法確定您的位置。請稍後再試。</string>
+    <string name="firstlook_fail_title">無法取得您的位置</string>
+    <string name="firstlook_escape">等待太久了？改為輸入城市</string>
+    <string name="firstlook_empty_title">這裡暫時還沒有內容</string>
+    <string name="firstlook_empty_body">您的第一套造型尚未載入。重試，或設定一個城市開始使用。</string>
+    <string name="firstlook_weather_timeout">天氣預報載入時間過長。請檢查網路連線後重試。</string>
 </resources>

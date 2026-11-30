@@ -294,4 +294,10 @@
     <string name="share_render_dirty">Questa scheda non è stata renderizzata correttamente — riprova</string>
     <string name="share_look_failed">Il tuo %1$s non è stato creato.</string>
     <string name="share_look_making">Creazione del tuo %1$s…</string>
+    <string name="loc_fail_no_fix">La posizione è attiva, ma il telefono non riesce ancora a determinare dove ti trovi. Riprova tra un momento.</string>
+    <string name="firstlook_fail_title">Non siamo riusciti a ottenere la tua posizione</string>
+    <string name="firstlook_escape">Ci sta mettendo troppo? Inserisci invece una città</string>
+    <string name="firstlook_empty_title">Ancora niente qui</string>
+    <string name="firstlook_empty_body">Il tuo primo look non è ancora stato caricato. Riprova, oppure imposta una città per iniziare.</string>
+    <string name="firstlook_weather_timeout">Le tue previsioni impiegano troppo tempo a caricarsi. Controlla la connessione e riprova.</string>
 </resources>

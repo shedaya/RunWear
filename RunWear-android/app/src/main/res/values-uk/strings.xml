@@ -302,4 +302,10 @@
     <string name="share_render_dirty">Ця картка відрендерилася нечисто — спробуйте ще раз</string>
     <string name="share_look_failed">Ваш %1$s не вдалося створити.</string>
     <string name="share_look_making">Створюємо ваш %1$s…</string>
+    <string name="loc_fail_no_fix">Геолокацію ввімкнено, але телефон ще не може визначити, де ви. Спробуйте ще раз за хвилину.</string>
+    <string name="firstlook_fail_title">Не вдалося отримати ваше місцезнаходження</string>
+    <string name="firstlook_escape">Занадто довго? Вкажіть натомість місто</string>
+    <string name="firstlook_empty_title">Тут поки порожньо</string>
+    <string name="firstlook_empty_body">Ваш перший образ ще не завантажився. Спробуйте ще раз або вкажіть місто, щоб почати.</string>
+    <string name="firstlook_weather_timeout">Прогноз завантажується надто довго. Перевірте з\'єднання та спробуйте ще раз.</string>
 </resources>

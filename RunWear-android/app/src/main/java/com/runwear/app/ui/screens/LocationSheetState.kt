@@ -92,6 +92,8 @@ object LocationSheetState {
             com.runwear.app.i18n.AppStringsPure.locFailPermission()
         LocationErrorReason.TIMEOUT ->
             com.runwear.app.i18n.AppStringsPure.locFailTimeout()
+        LocationErrorReason.NO_FIX ->
+            com.runwear.app.i18n.AppStringsPure.locFailNoFix()
         LocationErrorReason.UNAVAILABLE ->
             com.runwear.app.i18n.AppStringsPure.locFailUnavailable()
     }

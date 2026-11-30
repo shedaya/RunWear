@@ -302,4 +302,10 @@
     <string name="share_render_dirty">لم تُعرض هذه البطاقة بشكل نظيف — حاول مجددًا</string>
     <string name="share_look_failed">تعذّر صنع %1$s لك.</string>
     <string name="share_look_making">جارٍ صنع %1$s لك…</string>
+    <string name="loc_fail_no_fix">الموقع مفعّل، لكن هاتفك لا يستطيع بعد تحديد مكانك بدقة. حاول مرة أخرى بعد قليل.</string>
+    <string name="firstlook_fail_title">تعذّر علينا الحصول على موقعك</string>
+    <string name="firstlook_escape">هل يستغرق وقتًا طويلًا؟ أدخل مدينة بدلاً من ذلك</string>
+    <string name="firstlook_empty_title">لا شيء هنا بعد</string>
+    <string name="firstlook_empty_body">لم يتم تحميل إطلالتك الأولى بعد. حاول مرة أخرى، أو حدّد مدينة للبدء.</string>
+    <string name="firstlook_weather_timeout">يستغرق تحميل توقعاتك وقتًا طويلاً جدًا. تحقق من اتصالك وحاول مرة أخرى.</string>
 </resources>

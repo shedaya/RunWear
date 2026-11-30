@@ -302,4 +302,10 @@
     <string name="share_render_dirty">このカードは正しく描画されませんでした — 再試行してください</string>
     <string name="share_look_failed">%1$sを作成できませんでした。</string>
     <string name="share_look_making">%1$sを作成中…</string>
+    <string name="loc_fail_no_fix">位置情報はオンですが、スマートフォンがまだ現在地を特定できていません。しばらくしてからもう一度お試しください。</string>
+    <string name="firstlook_fail_title">現在地を取得できませんでした</string>
+    <string name="firstlook_escape">時間がかかりすぎていますか？代わりに都市を入力してください</string>
+    <string name="firstlook_empty_title">まだ何もありません</string>
+    <string name="firstlook_empty_body">最初のルックがまだ読み込まれていません。もう一度試すか、都市を設定して始めましょう。</string>
+    <string name="firstlook_weather_timeout">予報の読み込みに時間がかかりすぎています。接続を確認してもう一度お試しください。</string>
 </resources>

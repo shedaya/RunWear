@@ -188,6 +188,28 @@ class MainActivity : ComponentActivity() {
                                     modifier = Modifier.padding(innerPadding)
                                 )
                             }
+                            // RW-EMU-1: permission granted, but the
+                            // first look failed for location reasons —
+                            // the failure form (reason + Retry + Set a
+                            // City Instead). Before this branch the
+                            // state fell through to the home screen,
+                            // whose loading skeleton masked it forever
+                            // (diagnosis §3). The route decision is
+                            // FirstLookPolicy.rootRoute, unit-tested.
+                            com.runwear.app.ui.viewmodel.FirstLookPolicy.rootRoute(
+                                hasCompletedOnboarding = uiState.hasCompletedOnboarding,
+                                hasLocationPermission = uiState.hasLocationPermission,
+                                isLoading = uiState.isLoading,
+                                showLocationSetup = uiState.showLocationSetup
+                            ) == com.runwear.app.ui.viewmodel.HomeRootRoute.LOCATION_FAILURE -> {
+                                com.runwear.app.ui.screens.LocationFailureScreen(
+                                    reason = uiState.locationErrorReason,
+                                    onRetry = { viewModel.fetchCurrentLocation() },
+                                    onSetCity = { showManualLocationPicker = true },
+                                    onGrantPermission = { requestLocationPermission() },
+                                    modifier = Modifier.padding(innerPadding)
+                                )
+                            }
                             else -> {
                                 // Main app screen
                                 HeroMainScreen(

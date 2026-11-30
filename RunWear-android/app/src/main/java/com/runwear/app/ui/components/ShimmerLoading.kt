@@ -185,8 +185,26 @@ object HomeLoadingCopy {
  * The status line for the no-content startup wait, derived from what the
  * load is actually blocked on. [locationName] is the state default
  * "Getting location..." until a fix is adopted and named.
+ *
+ * RW-EMU-1: during a first look the line is driven by the chain's
+ * own step state (FirstLookStep, written by the ViewModel as the
+ * chain advances) — WEATHER always reads as the forecast step,
+ * LOCATING as the location step — instead of being inferred from
+ * the place name, which is what let the skeleton keep saying it was
+ * finding the location over a finished, failed state (diagnosis
+ * §3). Outside a first look (IDLE) the legacy inference stands.
  */
-fun loadingStatusText(hasLocationPermission: Boolean, locationName: String): String = when {
+fun loadingStatusText(
+    step: com.runwear.app.ui.viewmodel.FirstLookStep,
+    hasLocationPermission: Boolean,
+    locationName: String
+): String = when {
+    step == com.runwear.app.ui.viewmodel.FirstLookStep.WEATHER ->
+        com.runwear.app.i18n.AppEnglish.LOADING_FORECAST
+    step == com.runwear.app.ui.viewmodel.FirstLookStep.LOCATING &&
+        !hasLocationPermission -> com.runwear.app.i18n.AppEnglish.LOADING_GETTING_YOUR_LOCATION
+    step == com.runwear.app.ui.viewmodel.FirstLookStep.LOCATING ->
+        com.runwear.app.i18n.AppEnglish.LOADING_FINDING_LOCATION
     !hasLocationPermission -> com.runwear.app.i18n.AppEnglish.LOADING_GETTING_YOUR_LOCATION
     locationName == com.runwear.app.i18n.AppEnglish.LOADING_GETTING_LOCATION_STATE -> com.runwear.app.i18n.AppEnglish.LOADING_FINDING_LOCATION
     else -> com.runwear.app.i18n.AppEnglish.LOADING_FORECAST
@@ -296,7 +314,14 @@ fun OutfitListShimmer(
 @Composable
 fun HomeSkeletonScreen(
     statusText: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /**
+     * RW-EMU-1: the escape affordance — present from the first
+     * frame of a first-look load, so a slow (or stuck) wait always
+     * has the manual door in reach. Null on later loads, where the
+     * skeleton is a brief refresh state over known content paths.
+     */
+    onSetCityInstead: (() -> Unit)? = null
 ) {
     Column(modifier = modifier.fillMaxSize().background(RunWearColors.Background)) {
         // Photo zone skeleton
@@ -340,5 +365,18 @@ fun HomeSkeletonScreen(
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
         )
+        if (onSetCityInstead != null) {
+            androidx.compose.material3.TextButton(
+                onClick = onSetCityInstead,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = com.runwear.app.i18n.AppStrings.firstLookEscape(),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = RunWearColors.PineAccent
+                )
+            }
+        }
     }
 }

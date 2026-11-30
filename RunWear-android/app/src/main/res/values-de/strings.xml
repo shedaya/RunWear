@@ -302,4 +302,10 @@ Jeder Lauf, erinnert — Laufen, egal welches Wetter. #RunAnyWear · @runwear.ai
     <string name="share_render_dirty">Diese Karte wurde nicht sauber gerendert — versuche es erneut</string>
     <string name="share_look_failed">Dein %1$s konnte nicht erstellt werden.</string>
     <string name="share_look_making">Dein %1$s wird erstellt…</string>
+    <string name="loc_fail_no_fix">Der Standort ist aktiviert, aber dein Telefon kann noch nicht genau bestimmen, wo du bist. Versuche es gleich noch einmal.</string>
+    <string name="firstlook_fail_title">Wir konnten deinen Standort nicht abrufen</string>
+    <string name="firstlook_escape">Dauert es zu lange? Gib stattdessen eine Stadt ein</string>
+    <string name="firstlook_empty_title">Noch nichts hier</string>
+    <string name="firstlook_empty_body">Dein erster Look wurde noch nicht geladen. Versuche es erneut oder lege eine Stadt fest, um zu starten.</string>
+    <string name="firstlook_weather_timeout">Deine Wettervorhersage lädt zu lange. Prüfe deine Verbindung und versuche es erneut.</string>
 </resources>

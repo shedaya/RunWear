@@ -302,4 +302,10 @@ Mọi lần chạy, được ghi nhớ — chạy, bất kể thời tiết. #Ru
     <string name="share_render_dirty">Thẻ này không kết xuất sạch — thử lại</string>
     <string name="share_look_failed">Không thể tạo %1$s của bạn.</string>
     <string name="share_look_making">Đang tạo %1$s của bạn…</string>
+    <string name="loc_fail_no_fix">Vị trí đang bật, nhưng điện thoại của bạn chưa xác định được bạn đang ở đâu. Hãy thử lại sau giây lát.</string>
+    <string name="firstlook_fail_title">Chúng tôi không thể lấy vị trí của bạn</string>
+    <string name="firstlook_escape">Mất quá nhiều thời gian? Hãy nhập một thành phố thay thế</string>
+    <string name="firstlook_empty_title">Chưa có gì ở đây</string>
+    <string name="firstlook_empty_body">Giao diện đầu tiên của bạn chưa tải xong. Thử lại, hoặc đặt một thành phố để bắt đầu.</string>
+    <string name="firstlook_weather_timeout">Dự báo của bạn tải quá lâu. Kiểm tra kết nối và thử lại.</string>
 </resources>

@@ -302,4 +302,10 @@
     <string name="share_render_dirty">Эта карточка отрисовалась нечисто — попробуйте снова</string>
     <string name="share_look_failed">Ваш образ %1$s не удалось создать.</string>
     <string name="share_look_making">Создаём ваш образ %1$s…</string>
+    <string name="loc_fail_no_fix">Геолокация включена, но телефон пока не может определить, где вы. Повторите попытку через минуту.</string>
+    <string name="firstlook_fail_title">Не удалось получить ваше местоположение</string>
+    <string name="firstlook_escape">Слишком долго? Укажите вместо этого город</string>
+    <string name="firstlook_empty_title">Здесь пока пусто</string>
+    <string name="firstlook_empty_body">Ваш первый образ ещё не загрузился. Повторите попытку или укажите город, чтобы начать.</string>
+    <string name="firstlook_weather_timeout">Прогноз загружается слишком долго. Проверьте соединение и повторите попытку.</string>
 </resources>

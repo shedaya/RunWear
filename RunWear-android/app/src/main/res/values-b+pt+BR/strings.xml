@@ -302,4 +302,10 @@ Toda corrida, lembrada — corra, com qualquer clima. #RunAnyWear · @runwear.ai
     <string name="share_render_dirty">Este cartão não renderizou corretamente — tente de novo</string>
     <string name="share_look_failed">Seu %1$s não pôde ser criado.</string>
     <string name="share_look_making">Criando seu %1$s…</string>
+    <string name="loc_fail_no_fix">A localização está ativada, mas seu telefone ainda não consegue determinar onde você está. Tente novamente em instantes.</string>
+    <string name="firstlook_fail_title">Não conseguimos obter sua localização</string>
+    <string name="firstlook_escape">Está demorando muito? Insira uma cidade</string>
+    <string name="firstlook_empty_title">Nada por aqui ainda</string>
+    <string name="firstlook_empty_body">Seu primeiro look ainda não carregou. Tente novamente ou defina uma cidade para começar.</string>
+    <string name="firstlook_weather_timeout">Sua previsão está demorando muito para carregar. Verifique sua conexão e tente novamente.</string>
 </resources>

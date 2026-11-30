@@ -302,4 +302,10 @@
     <string name="share_render_dirty">이 카드가 깔끔하게 렌더링되지 않았습니다 — 다시 시도하세요</string>
     <string name="share_look_failed">%1$s를 만들 수 없었습니다.</string>
     <string name="share_look_making">%1$s를 만드는 중…</string>
+    <string name="loc_fail_no_fix">위치가 켜져 있지만 휴대폰이 아직 현재 위치를 파악하지 못하고 있습니다. 잠시 후 다시 시도하세요.</string>
+    <string name="firstlook_fail_title">위치를 가져올 수 없습니다</string>
+    <string name="firstlook_escape">너무 오래 걸리나요? 대신 도시를 입력하세요</string>
+    <string name="firstlook_empty_title">아직 아무것도 없습니다</string>
+    <string name="firstlook_empty_body">첫 번째 룩이 아직 로드되지 않았습니다. 다시 시도하거나 도시를 설정해 시작하세요.</string>
+    <string name="firstlook_weather_timeout">예보를 불러오는 데 너무 오래 걸리고 있습니다. 연결을 확인하고 다시 시도하세요.</string>
 </resources>

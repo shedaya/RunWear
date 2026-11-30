@@ -302,4 +302,10 @@ Her koşu hatırlanır — hava ne olursa olsun koş. #RunAnyWear · @runwear.ai
     <string name="share_render_dirty">Bu kart düzgün oluşturulamadı — tekrar dene</string>
     <string name="share_look_failed">%1$s oluşturulamadı.</string>
     <string name="share_look_making">%1$s oluşturuluyor…</string>
+    <string name="loc_fail_no_fix">Konum açık, ancak telefonunuz henüz nerede olduğunuzu belirleyemiyor. Birazdan tekrar deneyin.</string>
+    <string name="firstlook_fail_title">Konumunuzu alamadık</string>
+    <string name="firstlook_escape">Çok mu uzun sürüyor? Bunun yerine bir şehir girin</string>
+    <string name="firstlook_empty_title">Henüz burada bir şey yok</string>
+    <string name="firstlook_empty_body">İlk görünümünüz henüz yüklenmedi. Tekrar deneyin veya başlamak için bir şehir belirleyin.</string>
+    <string name="firstlook_weather_timeout">Tahmininizin yüklenmesi çok uzun sürüyor. Bağlantınızı kontrol edip tekrar deneyin.</string>
 </resources>

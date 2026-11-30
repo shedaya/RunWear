@@ -302,4 +302,10 @@ Każdy bieg zapamiętany — biegaj, bez względu na pogodę. #RunAnyWear · @ru
     <string name="share_render_dirty">Ta karta nie wyrenderowała się czysto — spróbuj ponownie</string>
     <string name="share_look_failed">Nie udało się utworzyć Twojego %1$s.</string>
     <string name="share_look_making">Tworzenie Twojego %1$s…</string>
+    <string name="loc_fail_no_fix">Lokalizacja jest włączona, ale telefon nie może jeszcze określić, gdzie jesteś. Spróbuj ponownie za chwilę.</string>
+    <string name="firstlook_fail_title">Nie udało się pobrać Twojej lokalizacji</string>
+    <string name="firstlook_escape">Trwa to zbyt długo? Wpisz zamiast tego miasto</string>
+    <string name="firstlook_empty_title">Na razie nic tu nie ma</string>
+    <string name="firstlook_empty_body">Twój pierwszy look jeszcze się nie wczytał. Spróbuj ponownie lub ustaw miasto, aby zacząć.</string>
+    <string name="firstlook_weather_timeout">Twoja prognoza ładuje się zbyt długo. Sprawdź połączenie i spróbuj ponownie.</string>
 </resources>
