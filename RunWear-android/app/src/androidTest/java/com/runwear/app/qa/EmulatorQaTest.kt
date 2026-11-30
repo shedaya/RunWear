@@ -203,9 +203,31 @@ class EmulatorQaTest {
         }
 
         // Onboarding fork: several labelled steps; walk them honestly.
+        // RW-EMU-1 re-walk round 3: the loop broke at the location
+        // step because it checked for the step's labels ~1.5 s after
+        // the Continue tap, before the slow emulator had composed the
+        // next step — every check missed and the loop exited with the
+        // location step still on screen. Each iteration now waits up
+        // to ~12 s for a known control to appear before judging.
         var guard = 0
-        while (guard < 7) {
+        while (guard < 10) {
             guard++
+            var appeared = false
+            var waitedMs = 0
+            while (waitedMs < 12000) {
+                if (hasText("Use My Location") || hasText("See My Outfit") ||
+                    hasText("Continue") || hasText("Next") || hasText("Get Started")
+                ) {
+                    appeared = true
+                    break
+                }
+                SystemClock.sleep(1000)
+                waitedMs += 1000
+            }
+            if (!appeared) {
+                note("onboarding: no known control after 12 s wait at guard $guard")
+                break
+            }
             when {
                 hasText("Use My Location") -> {
                     shot("02-onboarding-$guard-location")
