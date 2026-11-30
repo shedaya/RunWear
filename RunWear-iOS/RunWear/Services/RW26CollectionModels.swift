@@ -1232,6 +1232,30 @@ enum FreshFixPolicy {
     }
 }
 
+// MARK: - RW-EMU-1: the location-failure taxonomy (shared buckets)
+
+/// The location-failure buckets shared with Android. Two only,
+/// because the right user copy and retry posture differ exactly
+/// along this line:
+/// - `noFixAvailable`: the provider ANSWERED — there is no fix
+///   to have right now (CoreLocation's
+///   `kCLErrorLocationUnknown`, mapped by
+///   `LocationFailureTaxonomy` in LocationService.swift). Copy
+///   points at conditions (indoors, thick walls).
+/// - `noAnswer`: the provider never answered — a deadline
+///   expired, or an error that is not a "no fix" answer. Copy
+///   points at checking location services and retrying.
+enum LocationFailureBucket: String, Equatable {
+    case noFixAvailable = "no_fix_available"
+    case noAnswer = "no_answer"
+}
+
+/// The synthetic error published through the SAME
+/// `locationError` channel when a deadline expires with neither
+/// a fix nor an error from CoreLocation — so silence and error
+/// are handled by one code path downstream.
+struct FirstFixTimeoutError: Error, Equatable {}
+
 // MARK: - RW-EMU-1: the first-look load's step + deadline rules
 //
 // The first-look diagnosis (2026-11-29) found the loading

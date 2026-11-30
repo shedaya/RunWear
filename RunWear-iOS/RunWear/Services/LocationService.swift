@@ -25,27 +25,11 @@ enum LaunchGateResolution {
     }
 }
 
-/// RW-EMU-1: the location-failure taxonomy shared with Android.
-/// Two buckets only, because the right user copy and retry
-/// posture differ exactly along this line:
-/// - `noFixAvailable`: the provider ANSWERED — there is no fix
-///   to have right now (CoreLocation's
-///   `kCLErrorLocationUnknown`). Copy points at conditions
-///   (indoors, thick walls) and retrying from a better spot.
-/// - `noAnswer`: the provider never answered — a deadline
-///   expired, or an error that is not a "no fix" answer.
-///   Copy points at checking location services and retrying.
-enum LocationFailureBucket: String, Equatable {
-    case noFixAvailable = "no_fix_available"
-    case noAnswer = "no_answer"
-}
-
-/// RW-EMU-1: the synthetic error published through the SAME
-/// `locationError` channel when a deadline expires with neither
-/// a fix nor an error from CoreLocation — so silence and error
-/// are handled by one code path downstream.
-struct FirstFixTimeoutError: Error, Equatable {}
-
+/// RW-EMU-1: map CoreLocation errors into the two failure
+/// buckets shared with Android. The bucket type itself and the
+/// synthetic timeout error live with the pure models
+/// (RW26CollectionModels.swift) — the watch target compiles
+/// those models without this service.
 enum LocationFailureTaxonomy {
     /// Map any error arriving on the location channel into its
     /// bucket. Only `kCLErrorLocationUnknown` is an answered
