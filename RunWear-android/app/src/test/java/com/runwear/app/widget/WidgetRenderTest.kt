@@ -176,7 +176,29 @@ class WidgetRenderTest {
     @Test
     fun renderFreshInstallTile() {
         runBlocking { WidgetLastGoodStore(context).clear() }
-        val view = driveSession(settle = true, outName = "runwear-widget-fresh-install.png")
+        // The settled frame is only meaningful once the provider's
+        // reload phase has TERMINATED — content stability alone can
+        // fire on the intermediate Loading frame while the swap to
+        // the Error state is still in flight (observed in practice:
+        // a "settled" capture of the Loading card). In this harness
+        // the reload's terminal signal is the provider's own log
+        // line for the entry-point failure it converts to the
+        // authored Error state.
+        val view = driveSession(
+            settle = true,
+            outName = "runwear-widget-fresh-install.png",
+            terminal = {
+                ShadowLog.getLogsForTag("OutfitWidget").any {
+                    it.msg?.contains("reload failed before the loader") == true
+                }
+            }
+        )
+        assertTrue(
+            "fresh-install session never reached the provider's terminal reload state",
+            ShadowLog.getLogsForTag("OutfitWidget").any {
+                it.msg?.contains("reload failed before the loader") == true
+            }
+        )
         captureAndAssert(view, "runwear-widget-fresh-install.png")
     }
 
@@ -184,7 +206,7 @@ class WidgetRenderTest {
 
     private fun render(lastGood: WidgetLastGood, outName: String) {
         runBlocking { WidgetLastGoodStore(context).write(lastGood) }
-        val view = driveSession(settle = false, outName = outName)
+        val view = driveSession(settle = false, outName = outName, terminal = null)
         captureAndAssert(view, outName)
     }
 
@@ -194,8 +216,11 @@ class WidgetRenderTest {
      * poll continues until the drawn content stops changing (the
      * two-phase provider posts Loading before its final state); the
      * content hash, not the view instance, is the stability signal.
+     * When [terminal] is given, stability only counts once it reports
+     * true — an intermediate frame can be stable while the provider
+     * is still working.
      */
-    private fun driveSession(settle: Boolean, outName: String): View {
+    private fun driveSession(settle: Boolean, outName: String, terminal: (() -> Boolean)?): View {
         val manager = AppWidgetManager.getInstance(context)
         val shadow = Shadows.shadowOf(manager)
         val info = AppWidgetProviderInfo().apply {
@@ -233,6 +258,12 @@ class WidgetRenderTest {
                 if (candidate != null) {
                     view = candidate
                     if (!settle) return@repeat
+                    if (terminal != null && !terminal()) {
+                        lastHash = Long.MIN_VALUE
+                        stablePolls = 0
+                        Thread.sleep(50)
+                        return@repeat
+                    }
                     val hash = contentHash(candidate)
                     if (hash == lastHash) {
                         stablePolls++
