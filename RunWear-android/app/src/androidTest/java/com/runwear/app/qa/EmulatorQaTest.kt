@@ -120,6 +120,34 @@ class EmulatorQaTest {
         return crash
     }
 
+    /**
+     * RW-EMU-1 re-walk run 1 (46426042085): a system ANR dialog —
+     * "Pixel Launcher isn't responding" (Close app / Wait) — was up
+     * from the first screenshot and sat over the app for the whole of
+     * test01–test03, so the walk never reached the app at all. That is
+     * a harness/environment blocker, not an app state: dismiss any
+     * "isn't responding" dialog via its "Wait" button and re-check.
+     * A "keeps stopping" (crash) dialog is NOT dismissed here — it is
+     * recorded by checkCrashDialog and left visible as evidence.
+     */
+    private fun dismissAnrDialog(): Boolean {
+        var dismissed = false
+        var guard = 0
+        while (guard < 4 &&
+            device.findObject(By.textContains("isn't responding")) != null
+        ) {
+            guard++
+            val wait = device.findObject(By.text("Wait"))
+                ?: device.findObject(By.textContains("Wait"))
+            if (wait == null) break
+            wait.click()
+            dismissed = true
+            note("dismissed system ANR dialog via 'Wait' (attempt $guard)")
+            SystemClock.sleep(1500)
+        }
+        return dismissed
+    }
+
     /** Tap "While using the app" in the system location dialog if it is up. */
     private fun grantSystemLocationDialog(timeoutMs: Long = 8000): Boolean {
         val whileUsing = device.wait(
@@ -136,12 +164,19 @@ class EmulatorQaTest {
     }
 
     private fun launchApp() {
+        dismissAnrDialog()
         val intent = appContext.packageManager.getLaunchIntentForPackage(appPackage)
             ?: Intent(Intent.ACTION_MAIN).setPackage(appPackage)
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         appContext.startActivity(intent)
         device.wait(Until.hasObject(By.pkg(appPackage)), 15000)
         SystemClock.sleep(3000)
+        // A launcher/system ANR dialog can land on top of the freshly
+        // launched app (run 1 evidence); clear it and give the app a
+        // beat to come forward before the caller reads the screen.
+        if (dismissAnrDialog()) {
+            SystemClock.sleep(2000)
+        }
     }
 
     // ------------------------------------------------------------------
@@ -216,10 +251,12 @@ class EmulatorQaTest {
         // bound is ~15 s plus a <=4 s last-known check, so the form may
         // take ~20 s to appear. Poll up to ~90 s (no fixed sleep).
         var failWaitedS = 0
+        dismissAnrDialog()
         var failureFormSeen = hasText("We couldn't get your location")
         while (!failureFormSeen && failWaitedS < 90) {
             SystemClock.sleep(5000)
             failWaitedS += 5
+            dismissAnrDialog()
             failureFormSeen = hasText("We couldn't get your location")
             if (failWaitedS % 30 == 0) {
                 note("failure-form still absent at ${failWaitedS}s; finding-location=${hasText("Finding your location")}")
