@@ -126,6 +126,17 @@ jobs:
           # state under test.
           xcrun simctl ui "$UDID" appearance dark || true
 
+      # RW-EMU-1 re-walk round 5 evidence: after a successful city
+      # pick the app's weather fetch threw "service couldn't be
+      # reached" in-simulator. Probe the same public host from the
+      # runner itself so the next report can separate "runner cannot
+      # reach Open-Meteo" from "app fetch failed on a reachable host".
+      - name: Probe weather host from the runner
+        continue-on-error: true
+        run: |
+          curl -sS -o "$RUNNER_TEMP/open-meteo-probe.json" -w "http=%{http_code} time=%{time_total}s\n" --max-time 30 "https://api.open-meteo.com/v1/forecast?latitude=40.7128&longitude=-74.006&current=temperature_2m,apparent_temperature&temperature_unit=fahrenheit" 2>&1 | tee "$RUNNER_TEMP/open-meteo-probe.txt" || true
+          head -c 400 "$RUNNER_TEMP/open-meteo-probe.json" >> "$RUNNER_TEMP/open-meteo-probe.txt" 2>/dev/null || true
+
       - name: Run the UI walkthrough
         run: |
           set +e
@@ -180,6 +191,7 @@ jobs:
             ${{ runner.temp }}/qa-screenshots
             ${{ runner.temp }}/xcodebuild-uiqa.log
             ${{ runner.temp }}/xcodebuild-widgets.log
+            ${{ runner.temp }}/open-meteo-probe.txt
             RunWear-iOS/render-artefacts
           if-no-files-found: ignore
 

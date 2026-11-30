@@ -246,9 +246,22 @@ final class WalkthroughUITests: XCTestCase {
         log("RW-EMU-1: tapped 'New York' result row")
 
         // Poll up to ~90 s for the first look (the walk's existing
-        // success marker: a temperature's degree sign).
-        let firstLookSeen = poll(timeout: 90) { self.exists(containing: "°") }
-        log("RW-EMU-1: first look after city pick seen: \(firstLookSeen)")
+        // success marker: a temperature's degree sign). Interval
+        // shots + state logs record the post-pick trajectory (round
+        // 5 ended on the preview's weather-unreachable line — the
+        // state must be named, not just timed out).
+        var pickWaited: TimeInterval = 0
+        var firstLookSeen = exists(containing: "°")
+        while !firstLookSeen && pickWaited < 90 {
+            Thread.sleep(forTimeInterval: 5)
+            pickWaited += 5
+            firstLookSeen = exists(containing: "°")
+            if Int(pickWaited) % 30 == 0 {
+                log("RW-EMU-1: first look absent at \(pickWaited)s after city pick; weather-unreachable=\(exists(containing: "weather service couldn't be reached")) loading-weather=\(exists(containing: "Loading your weather"))")
+                snap("05-today-look-wait-\(Int(pickWaited))")
+            }
+        }
+        log("RW-EMU-1: first look after city pick seen: \(firstLookSeen) after \(pickWaited)s")
         snap("05-today-look")
         guard firstLookSeen else {
             XCTFail("RW-EMU-1 GATE FAIL: no first look rendered within 90 s after the city pick (see 05-today-look)")
