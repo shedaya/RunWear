@@ -171,9 +171,23 @@ final class WalkthroughUITests: XCTestCase {
         // RW-EMU-1 gate, step 1: the location-failure form. The
         // simulator's one-shot fix fails (diagnosis: error ~17 s after
         // the request; the fix's own first-fix deadline is ~20 s), so
-        // poll up to ~90 s — no fixed sleep.
-        let formSeen = poll(timeout: 90) { self.failureFormSeen() }
-        log("RW-EMU-1: failure form seen: \(formSeen)")
+        // poll up to ~90 s — no fixed sleep. Interval shots + state
+        // logs at ~30 s marks record what the step is actually
+        // showing while it waits (run 1 sat on the weather step
+        // because the workflow had set a simulator location that
+        // CoreLocation delivered; the workflow no longer sets one).
+        var formWaited: TimeInterval = 0
+        var formSeen = failureFormSeen()
+        while !formSeen && formWaited < 90 {
+            Thread.sleep(forTimeInterval: 5)
+            formWaited += 5
+            formSeen = failureFormSeen()
+            if Int(formWaited) % 30 == 0 {
+                log("RW-EMU-1: failure form absent at \(formWaited)s; loading-weather=\(exists(containing: "Loading your weather")) weather-error=\(exists(containing: "Couldn't load your weather")) escape=\(exists(containing: "Taking too long"))")
+                snap("04-failure-form-wait-\(Int(formWaited))")
+            }
+        }
+        log("RW-EMU-1: failure form seen: \(formSeen) after \(formWaited)s")
         snap("04-location-failure-form")
         guard formSeen else {
             XCTFail("RW-EMU-1 GATE FAIL: location-failure form never appeared within 90 s of the first-look step (see 04-location-failure-form)")

@@ -116,8 +116,14 @@ jobs:
           echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
-          # Kansas City — the app's home-market test location.
-          xcrun simctl location "$UDID" set 39.0997,-94.5786 || true
+          # RW-EMU-1 re-walk (Nov 30, 2026): NO simulator location is
+          # set. The gate needs the no-fix state (permission granted,
+          # no fix obtainable — the diagnosis condition). Run 1 of the
+          # re-walk set Kansas City here and CoreLocation delivered
+          # it, so the walk went to the weather step instead of the
+          # location-failure form. A simulator with no location set
+          # answers a one-shot request with an error, which is the
+          # state under test.
           xcrun simctl ui "$UDID" appearance dark || true
 
       - name: Run the UI walkthrough
