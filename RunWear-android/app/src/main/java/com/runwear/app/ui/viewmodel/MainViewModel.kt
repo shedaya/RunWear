@@ -801,9 +801,13 @@ class MainViewModel @Inject constructor(
     private suspend fun seedFromLastGood(lat: Double, lon: Double) {
         // WS-2: never paint the seed before the user's preferences
         // (the unit above all) are the state the paint projects from.
+        android.util.Log.i("RWDIAG", "seedFromLastGood: before preferencesApplied.await")
         preferencesApplied.await()
+        android.util.Log.i("RWDIAG", "seedFromLastGood: after preferencesApplied.await")
         if (_uiState.value.outfit != null) return
-        val lastGood = runCatching { lastGoodStore.read() }.getOrNull() ?: return
+        val lastGood = runCatching { lastGoodStore.read() }.getOrNull()
+        android.util.Log.i("RWDIAG", "seedFromLastGood: lastGood read=${if (lastGood == null) "null" else "present"}")
+        lastGood ?: return
         val dLat = lastGood.latitude - lat
         val dLon = lastGood.longitude - lon
         if (dLat * dLat + dLon * dLon > SEED_COORD_TOLERANCE_DEG * SEED_COORD_TOLERANCE_DEG) return
@@ -931,6 +935,7 @@ class MainViewModel @Inject constructor(
         // Check for saved manual location first
         viewModelScope.launch {
             val savedLocation = preferencesRepository.getSavedLocation()
+            android.util.Log.i("RWDIAG", "init: getSavedLocation returned=${savedLocation != null}")
             if (savedLocation != null) {
                 // Use saved location - skip GPS entirely for this launch.
                 // NOTE: the source is preserved ("manual" vs "gps") so a saved
@@ -1008,6 +1013,7 @@ class MainViewModel @Inject constructor(
     }
     
     fun checkLocationPermission() {
+        android.util.Log.i("RWDIAG", "checkLocationPermission: entry savedChecked=${savedLocationChecked.isCompleted} currentLat=$currentLat")
         // GEN-6 WAVE A (DA-07): never race the saved-place restore.
         // The Activity calls this from onCreate, typically BEFORE
         // the init launch has read the persisted location — gen-5
@@ -1044,6 +1050,7 @@ class MainViewModel @Inject constructor(
     }
 
     fun onPermissionResult(granted: Boolean) {
+        android.util.Log.i("RWDIAG", "onPermissionResult: granted=$granted")
         _uiState.update { it.copy(hasLocationPermission = granted) }
         if (!granted) {
             // A permission denial makes today a bad day for the rating moment.
@@ -1242,6 +1249,7 @@ class MainViewModel @Inject constructor(
      * its silent saved-place fallback.
      */
     fun fetchCurrentLocation(explicitRequest: Boolean = false) {
+        android.util.Log.i("RWDIAG", "fetchCurrentLocation: entry explicit=$explicitRequest")
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null, showLocationSetup = false) }
 
@@ -1289,12 +1297,15 @@ class MainViewModel @Inject constructor(
             // fresh GPS fix (seconds on a cold radio, up to the 15 s
             // timeout); onForegrounded's re-validation refines it later.
             val lastKnown = runCatching { locationProvider.getLastKnownLocation() }.getOrNull()
+            android.util.Log.i("RWDIAG", "fetchCurrentLocation: lastKnown returned=$lastKnown")
             if (lastKnown != null) {
                 adoptGpsFix(lastKnown.latitude, lastKnown.longitude)
                 return@launch
             }
 
-            when (val result = locationProvider.getCurrentLocationWithTimeout()) {
+            val freshResult = locationProvider.getCurrentLocationWithTimeout()
+            android.util.Log.i("RWDIAG", "fetchCurrentLocation: fresh fix returned=$freshResult")
+            when (val result = freshResult) {
                 is LocationFetchResult.Success -> {
                     adoptGpsFix(result.location.latitude, result.location.longitude)
                 }
@@ -1413,6 +1424,7 @@ class MainViewModel @Inject constructor(
         lon: Double,
         explicitRequest: Boolean = false
     ) {
+        android.util.Log.i("RWDIAG", "adoptGpsFix: entry lat=$lat lon=$lon explicit=$explicitRequest")
         // GEN-6 WAVE A (DA-07): a persisted MANUAL pick is
         // authoritative — GPS adoption is refused while one exists,
         // no matter which UNSOLICITED entry point produced the fix
@@ -1523,7 +1535,9 @@ class MainViewModel @Inject constructor(
             // response (this used to be two identical serial requests, plus
             // a timezone round-trip ahead of them).
             // WS-2: the fetch carries no unit — canonical (°F) always.
+            android.util.Log.i("RWDIAG", "fetchWeather: before getForecast lat=$lat lon=$lon")
             val forecastResult = weatherRepository.getForecast(lat, lon)
+            android.util.Log.i("RWDIAG", "fetchWeather: getForecast returned success=${forecastResult.isSuccess} failure=${forecastResult.exceptionOrNull()}")
 
             // The repository's runCatching also wraps CancellationException:
             // a superseded fetch must land nowhere, not even as an error.

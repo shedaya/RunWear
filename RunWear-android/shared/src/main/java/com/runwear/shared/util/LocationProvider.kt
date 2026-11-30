@@ -80,11 +80,13 @@ class LocationProvider @Inject constructor(
      * Ideal for background services (tiles, complications) where GPS may not be active.
      */
     suspend fun getLastKnownLocation(): UserLocation? {
+        android.util.Log.i("RWDIAG", "getLastKnownLocation: entry perm=${hasLocationPermission()}")
         if (!hasLocationPermission()) return null
         return try {
             suspendCancellableCoroutine { continuation ->
                 fusedLocationClient.lastLocation
                     .addOnSuccessListener { location: Location? ->
+                        android.util.Log.i("RWDIAG", "getLastKnownLocation: lastLocation task SUCCESS value=$location")
                         if (location != null) {
                             continuation.resume(UserLocation(location.latitude, location.longitude))
                         } else {
@@ -92,10 +94,12 @@ class LocationProvider @Inject constructor(
                         }
                     }
                     .addOnFailureListener {
+                        android.util.Log.i("RWDIAG", "getLastKnownLocation: lastLocation task FAILURE $it")
                         continuation.resume(null)
                     }
             }
         } catch (e: SecurityException) {
+            android.util.Log.i("RWDIAG", "getLastKnownLocation: SecurityException $e")
             null
         }
     }
@@ -149,6 +153,7 @@ class LocationProvider @Inject constructor(
      * Returns a sealed result indicating success or the reason for failure.
      */
     suspend fun getCurrentLocationWithTimeout(): LocationFetchResult {
+        android.util.Log.i("RWDIAG", "getCurrentLocationWithTimeout: entry perm=${hasLocationPermission()}")
         if (!hasLocationPermission()) {
             return LocationFetchResult.Error(LocationErrorReason.PERMISSION_DENIED)
         }
@@ -166,6 +171,7 @@ class LocationProvider @Inject constructor(
                         Priority.PRIORITY_BALANCED_POWER_ACCURACY, // Faster than HIGH_ACCURACY
                         cancellationTokenSource.token
                     ).addOnSuccessListener { location: Location? ->
+                        android.util.Log.i("RWDIAG", "getCurrentLocationWithTimeout: getCurrentLocation SUCCESS value=$location")
                         if (location != null) {
                             val userLoc = UserLocation(location.latitude, location.longitude)
                             cacheLocation(userLoc)
@@ -193,6 +199,7 @@ class LocationProvider @Inject constructor(
             }
         }
 
+        android.util.Log.i("RWDIAG", "getCurrentLocationWithTimeout: returning result=$result")
         return if (result != null) {
             LocationFetchResult.Success(result)
         } else {

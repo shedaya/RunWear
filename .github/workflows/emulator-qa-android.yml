@@ -99,6 +99,8 @@ jobs:
             adb shell cmd appwidget grantbind --package com.runwear.wear.test --user 0 || adb shell appwidget grantbind --package com.runwear.wear.test --user 0 || true
             adb shell pm clear com.runwear.wear || true
             adb shell am instrument -w -r -e class com.runwear.app.qa.EmulatorQaTest com.runwear.wear.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$RUNNER_TEMP/instrument.log"
+            adb logcat -d -v time -s RWDIAG:I > "$RUNNER_TEMP/logcat-rwdiag.txt" || true
+            adb shell dumpsys location > "$RUNNER_TEMP/dumpsys-location.txt" || true
             mkdir -p "$RUNNER_TEMP/emuqa"
             adb pull /sdcard/Android/data/com.runwear.wear/files/emuqa "$RUNNER_TEMP/emuqa/" || true
             ls -la "$RUNNER_TEMP/emuqa/emuqa" || ls -la "$RUNNER_TEMP/emuqa" || true
@@ -111,6 +113,8 @@ jobs:
           path: |
             ${{ runner.temp }}/emuqa
             ${{ runner.temp }}/instrument.log
+            ${{ runner.temp }}/logcat-rwdiag.txt
+            ${{ runner.temp }}/dumpsys-location.txt
             ${{ runner.temp }}/gradle-build.log
           if-no-files-found: ignore
 
