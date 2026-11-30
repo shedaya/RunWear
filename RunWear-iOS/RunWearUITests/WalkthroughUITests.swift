@@ -14,6 +14,14 @@ import XCTest
 /// walk continues, so one broken surface cannot hide the state of the
 /// others. The test fails only if the app itself is not running
 /// foreground at the end.
+///
+/// RW-EMU-1 RE-WALK (Nov 30, 2026): the first-look step is the Phase-1
+/// gate for the first-look fix. The simulator grants location
+/// permission but its one-shot fix fails, so the first-look step MUST
+/// show the new failure form (the honest location line + "Try Again"
+/// + "Enter a city instead"), and the city door MUST complete to a
+/// first look. The gate HARD-FAILS (XCTFail) if the form or either
+/// door is missing, or if no first look follows the city pick.
 final class WalkthroughUITests: XCTestCase {
 
     private var app: XCUIApplication!
@@ -69,6 +77,45 @@ final class WalkthroughUITests: XCTestCase {
         return app.descendants(matching: .any).matching(predicate).firstMatch.exists
     }
 
+    // MARK: RW-EMU-1 gate helpers
+
+    /// The failure form's honest location line — one of the two
+    /// bucket lines. (The loading state's "Taking too long? Enter a
+    /// city instead" escape is NOT the form; only these lines are.)
+    private func failureFormSeen() -> Bool {
+        exists(containing: "couldn't find your location")
+            || exists(containing: "didn't answer")
+            || exists(containing: "couldn’t find your location")
+            || exists(containing: "didn’t answer")
+    }
+
+    private func existsExactButton(_ label: String) -> Bool {
+        app.buttons[label].exists
+    }
+
+    @discardableResult
+    private func tapExactButton(_ label: String, timeout: TimeInterval = 6) -> Bool {
+        let button = app.buttons[label]
+        if button.waitForExistence(timeout: timeout), button.isHittable {
+            button.tap()
+            log("tapped exact button '\(label)'")
+            return true
+        }
+        log("MISS: no tappable exact button '\(label)' (exists=\(button.exists))")
+        return false
+    }
+
+    /// Poll (3 s steps) until `condition` holds or `timeout` elapses.
+    private func poll(timeout: TimeInterval, _ condition: () -> Bool) -> Bool {
+        var waited: TimeInterval = 0
+        while waited < timeout {
+            if condition() { return true }
+            Thread.sleep(forTimeInterval: 3)
+            waited += 3
+        }
+        return condition()
+    }
+
     private func handleSpringboardAlert(allow: Bool) {
         let alert = springboard.alerts.firstMatch
         guard alert.waitForExistence(timeout: 4) else { return }
@@ -121,25 +168,78 @@ final class WalkthroughUITests: XCTestCase {
         }
         snap("03-after-onboarding")
 
-        // Today's look. Run 3 evidence: after a granted location the
-        // app sat on "Getting your first recommendation..." past the
-        // old 45 s window, so the home screen (and with it Settings /
-        // Make It Me) never appeared. Wait up to 150 s, screenshotting
-        // every ~30 s, so the report can state an exact bound on the
-        // first-look wait either way.
-        var waited: TimeInterval = 0
-        var waitShots = 0
-        while waited < 150, !exists(containing: "°") {
-            Thread.sleep(forTimeInterval: 3)
-            waited += 3
-            if Int(waited) % 30 == 0 {
-                waitShots += 1
-                log("still waiting for first look at \(waited)s; spinner=\(exists(containing: "Getting your first recommendation"))")
-                snap("05-today-look-wait-\(waitShots)")
-            }
+        // RW-EMU-1 gate, step 1: the location-failure form. The
+        // simulator's one-shot fix fails (diagnosis: error ~17 s after
+        // the request; the fix's own first-fix deadline is ~20 s), so
+        // poll up to ~90 s — no fixed sleep.
+        let formSeen = poll(timeout: 90) { self.failureFormSeen() }
+        log("RW-EMU-1: failure form seen: \(formSeen)")
+        snap("04-location-failure-form")
+        guard formSeen else {
+            XCTFail("RW-EMU-1 GATE FAIL: location-failure form never appeared within 90 s of the first-look step (see 04-location-failure-form)")
+            return
         }
-        log("today content degree-sign visible: \(exists(containing: "°")) after \(waited)s")
+        // Both doors must be reachable: "Try Again" and the exact
+        // "Enter a city instead" button (not the loading escape,
+        // whose label merely contains that phrase).
+        let retryOK = existsExactButton("Try Again") || exists(containing: "Try Again")
+        let cityOK = existsExactButton("Enter a city instead")
+        log("RW-EMU-1: doors tryAgain=\(retryOK) enterCity=\(cityOK)")
+        guard retryOK, cityOK else {
+            XCTFail("RW-EMU-1 GATE FAIL: failure form missing a door (tryAgain=\(retryOK), enterCity=\(cityOK))")
+            return
+        }
+
+        // RW-EMU-1 gate, step 2: the city door completes to a first
+        // look. Tap it -> LocationPickerSheet -> search -> select.
+        guard tapExactButton("Enter a city instead", timeout: 6) else {
+            XCTFail("RW-EMU-1 GATE FAIL: could not tap 'Enter a city instead'")
+            return
+        }
+        Thread.sleep(forTimeInterval: 2)
+        snap("04b-manual-picker")
+        let searchField = app.textFields["Search a place"].exists
+            ? app.textFields["Search a place"] : app.textFields.firstMatch
+        guard searchField.waitForExistence(timeout: 10) else {
+            XCTFail("RW-EMU-1 GATE FAIL: LocationPickerSheet search field did not appear")
+            return
+        }
+        searchField.tap()
+        searchField.typeText("New York")
+        log("RW-EMU-1: typed 'New York' into picker search")
+        Thread.sleep(forTimeInterval: 1)
+        snap("04c-picker-typed")
+
+        // Poll for the result row (a button whose label carries the
+        // city name; the search field is not a button, so it cannot
+        // be mistaken for the row).
+        let resultPredicate = NSPredicate(format: "label CONTAINS[c] %@", "New York")
+        let resultButton = app.buttons.matching(resultPredicate).firstMatch
+        let resultSeen = resultButton.waitForExistence(timeout: 45)
+        log("RW-EMU-1: search result button found: \(resultSeen)")
+        snap("04d-picker-results")
+        guard resultSeen else {
+            XCTFail("RW-EMU-1 GATE FAIL: no 'New York' search result within 45 s")
+            return
+        }
+        // The row may sit under the keyboard; a coordinate tap at its
+        // centre is the reliable route if it is not hittable.
+        if resultButton.isHittable {
+            resultButton.tap()
+        } else {
+            resultButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+        log("RW-EMU-1: tapped 'New York' result row")
+
+        // Poll up to ~90 s for the first look (the walk's existing
+        // success marker: a temperature's degree sign).
+        let firstLookSeen = poll(timeout: 90) { self.exists(containing: "°") }
+        log("RW-EMU-1: first look after city pick seen: \(firstLookSeen)")
         snap("05-today-look")
+        guard firstLookSeen else {
+            XCTFail("RW-EMU-1 GATE FAIL: no first look rendered within 90 s after the city pick (see 05-today-look)")
+            return
+        }
         app.swipeUp()
         Thread.sleep(forTimeInterval: 1)
         snap("06-today-scrolled-1")

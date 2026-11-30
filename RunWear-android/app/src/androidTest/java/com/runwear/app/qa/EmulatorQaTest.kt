@@ -32,6 +32,15 @@ import java.io.FileOutputStream
  *
  * Screenshots + hierarchy dumps land in the app's external files dir
  * under emuqa/ and are pulled by the CI workflow.
+ *
+ * RW-EMU-1 RE-WALK (Nov 30, 2026): test01 is the Phase-1 gate for the
+ * first-look fix. The emulator grants location permission but can
+ * produce no fix, so the fresh-install walk MUST land on the new
+ * location-failure form ("We couldn't get your location" + "Try again"
+ * + "Set a City Instead"), and the manual door MUST complete to a
+ * first look. Unlike the evidence-only steps, test01 HARD-FAILS if the
+ * failure form never appears, if either door is missing/disabled, or
+ * if no first look renders after the city pick — that is the gate.
  */
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
 class EmulatorQaTest {
@@ -201,23 +210,121 @@ class EmulatorQaTest {
         // If a system dialog is still up (late grant), clear it before
         // judging the today screen.
         grantSystemLocationDialog(3000)
-        // First-look wait. Runs 3/5 evidence: the app sat on "Getting
-        // your first recommendation... / Finding your location..." —
-        // poll for up to 120 s, noting the sub-status, so the report
-        // can state an exact bound on the first-look wait.
+
+        // RW-EMU-1 gate, step 1: the location-failure form. Permission
+        // is granted but the emulator can produce no fix: the fresh-fix
+        // bound is ~15 s plus a <=4 s last-known check, so the form may
+        // take ~20 s to appear. Poll up to ~90 s (no fixed sleep).
+        var failWaitedS = 0
+        var failureFormSeen = hasText("We couldn't get your location")
+        while (!failureFormSeen && failWaitedS < 90) {
+            SystemClock.sleep(5000)
+            failWaitedS += 5
+            failureFormSeen = hasText("We couldn't get your location")
+            if (failWaitedS % 30 == 0) {
+                note("failure-form still absent at ${failWaitedS}s; finding-location=${hasText("Finding your location")}")
+                shot("03-failure-form-wait-$failWaitedS")
+            }
+        }
+        note("RW-EMU-1: failure form seen=$failureFormSeen after ${failWaitedS}s")
+        // Key evidence: screenshot + hierarchy dump at this moment.
+        shot("03-location-failure-form")
+        checkCrashDialog()
+        if (!failureFormSeen) {
+            throw AssertionError(
+                "RW-EMU-1 GATE FAIL: location-failure form never appeared within 90 s " +
+                    "after permission grant (see 03-location-failure-form.png/.xml)"
+            )
+        }
+
+        // Both doors must be present AND enabled.
+        val retryObj = device.findObject(By.textContains("Try again"))
+        val cityObj = device.findObject(By.textContains("Set a City Instead"))
+        note(
+            "RW-EMU-1: doors retry present=${retryObj != null} enabled=${retryObj?.isEnabled} " +
+                "city present=${cityObj != null} enabled=${cityObj?.isEnabled}"
+        )
+        if (retryObj == null || !retryObj.isEnabled || cityObj == null || !cityObj.isEnabled) {
+            throw AssertionError(
+                "RW-EMU-1 GATE FAIL: failure form missing an enabled door " +
+                    "(retry=${retryObj != null}/${retryObj?.isEnabled}, " +
+                    "city=${cityObj != null}/${cityObj?.isEnabled})"
+            )
+        }
+
+        // RW-EMU-1 gate, step 2: the manual door completes to a first
+        // look. Tap "Set a City Instead" -> picker -> search -> result.
+        if (!tapText("Set a City Instead")) {
+            throw AssertionError("RW-EMU-1 GATE FAIL: could not tap 'Set a City Instead'")
+        }
+        val pickerSeen = waitText("Search a place", 15000) || hasText("SET LOCATION")
+        note("RW-EMU-1: manual picker seen=$pickerSeen")
+        shot("03b-manual-picker")
+        if (!pickerSeen) {
+            throw AssertionError("RW-EMU-1 GATE FAIL: manual location picker did not open")
+        }
+
+        val field = device.findObject(By.clazz("android.widget.EditText"))
+            ?: device.findObject(By.textContains("Search a place"))
+        if (field == null) {
+            throw AssertionError("RW-EMU-1 GATE FAIL: picker search field not found")
+        }
+        field.click()
+        SystemClock.sleep(800)
+        try {
+            field.setText("New York")
+        } catch (_: Exception) {
+            instrumentation.sendStringSync("New York")
+        }
+        note("RW-EMU-1: typed 'New York' into picker search")
+        SystemClock.sleep(1500)
+        shot("03c-picker-typed")
+
+        // Poll for the result row (a non-EditText element carrying the
+        // city name — the search field itself also carries the query).
+        var resultWaitedS = 0
+        var resultRow: androidx.test.uiautomator.UiObject2? = null
+        while (resultRow == null && resultWaitedS < 45) {
+            val candidates = device.findObjects(By.textContains("New York"))
+                .filter { it.className != "android.widget.EditText" }
+            resultRow = candidates.firstOrNull()
+            if (resultRow == null) {
+                SystemClock.sleep(3000)
+                resultWaitedS += 3
+            }
+        }
+        note("RW-EMU-1: search result row found=${resultRow != null} after ${resultWaitedS}s")
+        shot("03d-picker-results")
+        if (resultRow == null) {
+            throw AssertionError("RW-EMU-1 GATE FAIL: no 'New York' search result row within 45 s")
+        }
+        val rc = resultRow.visibleCenter
+        device.click(rc.x, rc.y)
+        note("RW-EMU-1: tapped result row at ${rc.x},${rc.y}")
+        SystemClock.sleep(2000)
+
+        // Poll up to ~90 s for the first look (same success markers the
+        // original walk used: a degree sign / feels-like / today's run).
         var waitedS = 0
-        while (waitedS < 120) {
-            if (hasText("°") || hasText("Feels like") || hasText("Today's run")) break
-            SystemClock.sleep(10000)
-            waitedS += 10
+        var firstLookSeen = hasText("°") || hasText("Feels like") || hasText("Today's run")
+        while (!firstLookSeen && waitedS < 90) {
+            SystemClock.sleep(5000)
+            waitedS += 5
+            firstLookSeen = hasText("°") || hasText("Feels like") || hasText("Today's run")
             if (waitedS % 30 == 0) {
-                note("first-look still loading at ${waitedS}s; finding-location=${hasText("Finding your location")}")
+                note("first-look still loading at ${waitedS}s after city pick")
                 shot("03-today-look-wait-$waitedS")
             }
         }
         shot("03-today-look")
         checkCrashDialog()
-        note("today screen after ${waitedS}s wait; visible-degree=${hasText("°")} finding-location=${hasText("Finding your location")}")
+        note("RW-EMU-1: first look after city pick seen=$firstLookSeen after ${waitedS}s; visible-degree=${hasText("°")}")
+        if (!firstLookSeen) {
+            throw AssertionError(
+                "RW-EMU-1 GATE FAIL: no first look rendered within 90 s after the city pick " +
+                    "(see 03-today-look.png/.xml)"
+            )
+        }
     }
 
     // ------------------------------------------------------------------

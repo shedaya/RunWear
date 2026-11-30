@@ -20,7 +20,7 @@ on:
   # workflow that does not exist there yet — the ios-tests.yml Stage
   # 1/2 precedent). Drop the push trigger when this lands on main.
   push:
-    branches: [ci/rw-emulator-qa-2026-11-29]
+    branches: [ci/rw-emu1-rewalk-2026-11-30]
   workflow_dispatch:
 
 permissions:
