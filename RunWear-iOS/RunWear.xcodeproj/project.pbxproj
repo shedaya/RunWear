@@ -233,6 +233,8 @@
 		F10002000000000000000130 /* RevenueCat in Frameworks */ = {isa = PBXBuildFile; productRef = F10003000000000000000102 /* RevenueCat */; };
 		N10002000000000000000001 /* HeroServeTelemetry.swift in Sources */ = {isa = PBXBuildFile; fileRef = N10001000000000000000001 /* HeroServeTelemetry.swift */; };
 		N10002000000000000000002 /* HeroServeTelemetry.swift in Sources */ = {isa = PBXBuildFile; fileRef = N10001000000000000000001 /* HeroServeTelemetry.swift */; };
+		F10002000000000000000091 /* LocationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000010233456780000008 /* LocationService.swift */; };
+		F10002000000000000000092 /* SupportingViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000018233456780000012 /* SupportingViews.swift */; };
 		N10002000000000000000003 /* HeroFallbackProvenanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = N10001000000000000000002 /* HeroFallbackProvenanceTests.swift */; };
 		N10002000000000000000004 /* HeroServeTelemetryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = N10001000000000000000003 /* HeroServeTelemetryTests.swift */; };
 		W60002000000000000000001 /* WS6PipelinesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = W60001000000000000000001 /* WS6PipelinesTests.swift */; };
@@ -1269,6 +1271,8 @@
 				G40002000000000000000005 /* Gen4HeroFallbackTests.swift in Sources */,
 				C10002000000000000000095 /* Gen3TrainDeltaTests.swift in Sources */,
 				N10002000000000000000002 /* HeroServeTelemetry.swift in Sources */,
+				F10002000000000000000091 /* LocationService.swift in Sources */,
+				F10002000000000000000092 /* SupportingViews.swift in Sources */,
 				N10002000000000000000003 /* HeroFallbackProvenanceTests.swift in Sources */,
 				N10002000000000000000004 /* HeroServeTelemetryTests.swift in Sources */,
 				W60002000000000000000001 /* WS6PipelinesTests.swift in Sources */,
