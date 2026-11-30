@@ -3,8 +3,10 @@ package com.runwear.app.widget
 import android.content.Context
 import android.util.Log
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -145,59 +147,73 @@ class OutfitWidget : GlanceAppWidget() {
         // RW-EMU-2 two-phase render: the immediate state — the last-good
         // when one exists (fresh or stale; its age label says which),
         // otherwise Loading — is composed and posted FIRST, and the
-        // reload runs afterwards, swapping the state in place when it
-        // lands. The reload used to be awaited before provideContent,
-        // so a widget that needed one showed the host's own placeholder
-        // for the whole load (up to the location chain's ~15 s bound)
-        // before any authored state appeared.
-        var state by mutableStateOf<WidgetState>(lastGoodState ?: WidgetState.Loading)
-
+        // reload swaps the state in place when it lands. The reload
+        // used to be awaited before provideContent, so a widget that
+        // needed one showed the host's own placeholder for the whole
+        // load (up to the location chain's ~15 s bound) before any
+        // authored state appeared.
+        //
+        // The reload MUST live in the composition's LaunchedEffect:
+        // Glance's provideContent parks its caller for the rest of
+        // the session (the content receiver suspends until the
+        // session closes), so code placed after the provideContent
+        // call in this function never runs while the widget is live.
+        // (The first cut of this fix put the reload there; the
+        // strengthened render gate caught it — the fresh-install
+        // fixture never left the Loading state.)
         provideContent {
             val prefs = currentState<Preferences>()
             val refreshing = WidgetFreshness.isRefreshActive(
                 prefs[RefreshFlag.KEY],
                 System.currentTimeMillis()
             )
+            var state by remember {
+                mutableStateOf<WidgetState>(lastGoodState ?: WidgetState.Loading)
+            }
+            if (!freshEnough) {
+                LaunchedEffect(Unit) {
+                    // WidgetDataLoader maps its own failures to
+                    // Outcome.Failed; the runCatching covers the one
+                    // throw point outside it — entry-point resolution —
+                    // so the session never throws into Glance's error
+                    // layout (the RW-EMU-2 disease: the host's "Can't
+                    // show content" card instead of the authored
+                    // states). A failed reload with a last-good keeps
+                    // it on screen; without one, the authored Error
+                    // state renders, Retry included.
+                    val outcome = runCatching {
+                        WidgetDataLoader.load(
+                            weatherRepository = entryPoint(context).weatherRepository(),
+                            preferencesRepository = entryPoint(context).preferencesRepository(),
+                            locationProvider = entryPoint(context).locationProvider(),
+                            getOutfitRecommendation = entryPoint(context).getOutfitRecommendation()
+                        )
+                    }.getOrElse { e ->
+                        Log.e("OutfitWidget", "loadWidgetData: reload failed before the loader", e)
+                        WidgetDataLoader.Outcome.Failed(
+                            WidgetErrorCategory.WEATHER, e.message ?: "Unknown error"
+                        )
+                    }
+                    when (outcome) {
+                        is WidgetDataLoader.Outcome.Success -> {
+                            // Just persist; this session swaps its own
+                            // state, and the publisher's updateAll
+                            // belongs to out-of-band writes.
+                            store.write(outcome.lastGood)
+                            state = outcome.lastGood.toWidgetState(displayUnit)
+                        }
+                        WidgetDataLoader.Outcome.NoPermission ->
+                            if (lastGood == null) state = WidgetState.NoPermission
+                        is WidgetDataLoader.Outcome.Failed ->
+                            if (lastGood == null) {
+                                state = WidgetState.Error(outcome.category, outcome.detail)
+                            }
+                    }
+                }
+            }
             GlanceTheme {
                 WidgetContent(state, refreshing)
             }
-        }
-
-        if (freshEnough) return
-
-        // Reload phase. WidgetDataLoader maps its own failures to
-        // Outcome.Failed; the runCatching covers the one throw point
-        // outside it — entry-point resolution — so provideGlance never
-        // throws into Glance's error layout (the RW-EMU-2 disease: the
-        // host's "Can't show content" card instead of the authored
-        // states). A failed reload with a last-good keeps it on screen;
-        // without one, the authored Error state renders, Retry included.
-        val outcome = runCatching {
-            WidgetDataLoader.load(
-                weatherRepository = entryPoint(context).weatherRepository(),
-                preferencesRepository = entryPoint(context).preferencesRepository(),
-                locationProvider = entryPoint(context).locationProvider(),
-                getOutfitRecommendation = entryPoint(context).getOutfitRecommendation()
-            )
-        }.getOrElse { e ->
-            Log.e("OutfitWidget", "loadWidgetData: reload failed before the loader", e)
-            WidgetDataLoader.Outcome.Failed(
-                WidgetErrorCategory.WEATHER, e.message ?: "Unknown error"
-            )
-        }
-        when (outcome) {
-            is WidgetDataLoader.Outcome.Success -> {
-                // Just persist; this session swaps its own state, and
-                // the publisher's updateAll belongs to out-of-band writes.
-                store.write(outcome.lastGood)
-                state = outcome.lastGood.toWidgetState(displayUnit)
-            }
-            WidgetDataLoader.Outcome.NoPermission ->
-                if (lastGood == null) state = WidgetState.NoPermission
-            is WidgetDataLoader.Outcome.Failed ->
-                if (lastGood == null) {
-                    state = WidgetState.Error(outcome.category, outcome.detail)
-                }
         }
     }
 }
