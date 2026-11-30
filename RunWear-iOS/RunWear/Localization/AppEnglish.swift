@@ -130,6 +130,11 @@ enum AppEnglish {
     static var filterHeat: String { "Heat" }
     static var filterRain: String { "Rain" }
     static var filterSnow: String { "Snow" }
+    static var firstlookEnterCity: String { "Enter a city instead" }
+    static var firstlookLoadingWeather: String { "Loading your weather…" }
+    static var firstlookLocationFailedNoAnswer: String { "Your location didn't answer. Check that location is on for RunWear, then try again — or enter a city instead." }
+    static var firstlookLocationFailedNoFix: String { "We couldn't find your location right now. Heading outside or away from thick walls can help — or enter a city instead." }
+    static var firstlookTooLong: String { "Taking too long? Enter a city instead" }
     static var fitOptionMens: String { "Men's" }
     static var fitOptionWomens: String { "Women's" }
     static var flowAddPhoto: String { "Add your photo" }

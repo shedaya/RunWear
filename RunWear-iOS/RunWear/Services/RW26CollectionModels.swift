@@ -1232,6 +1232,106 @@ enum FreshFixPolicy {
     }
 }
 
+// MARK: - RW-EMU-1: the location-failure taxonomy (shared buckets)
+
+/// The location-failure buckets shared with Android. Two only,
+/// because the right user copy and retry posture differ exactly
+/// along this line:
+/// - `noFixAvailable`: the provider ANSWERED — there is no fix
+///   to have right now (CoreLocation's
+///   `kCLErrorLocationUnknown`, mapped by
+///   `LocationFailureTaxonomy` in LocationService.swift). Copy
+///   points at conditions (indoors, thick walls).
+/// - `noAnswer`: the provider never answered — a deadline
+///   expired, or an error that is not a "no fix" answer. Copy
+///   points at checking location services and retrying.
+enum LocationFailureBucket: String, Equatable {
+    case noFixAvailable = "no_fix_available"
+    case noAnswer = "no_answer"
+}
+
+/// The synthetic error published through the SAME
+/// `locationError` channel when a deadline expires with neither
+/// a fix nor an error from CoreLocation — so silence and error
+/// are handled by one code path downstream.
+struct FirstFixTimeoutError: Error, Equatable {}
+
+// MARK: - RW-EMU-1: the first-look load's step + deadline rules
+//
+// The first-look diagnosis (2026-11-29) found the loading
+// skeleton could be a permanent residence: a location failure
+// had no rendering, and no timer anywhere noticed first
+// content was overdue. These pure rules are the fix's spine —
+// LocationService executes the first-fix deadline, the views
+// execute this first-look deadline, and the tests pin both.
+
+/// The step the first-look chain is ACTUALLY in. The loading
+/// status line names this step — never one line stretched
+/// across all steps, and never a present-tense search claim
+/// after that search has concluded (diagnosis §5, item 4/12).
+enum FirstLookStep: String, Equatable {
+    case locating
+    case loadingWeather
+    case makingLook
+
+    static func resolve(
+        hasPlace: Bool,
+        isWeatherLoading: Bool,
+        hasWeatherData: Bool
+    ) -> FirstLookStep {
+        if hasWeatherData { return .makingLook }
+        if hasPlace || isWeatherLoading { return .loadingWeather }
+        return .locating
+    }
+
+    /// The honest status line for this step.
+    var statusText: String {
+        switch self {
+        case .locating: return AppStrings.onbLocationFinding
+        case .loadingWeather: return AppStrings.firstlookLoadingWeather
+        case .makingLook: return AppStrings.mimMakingOne
+        }
+    }
+}
+
+/// The first-look deadline (diagnosis §7.2.2): from the start
+/// of the first-look load, first content has this long to
+/// arrive; whichever step is outstanding when it fires, the
+/// loading surface is replaced by that step's failure form.
+/// Cancelled by first content.
+enum FirstLookDeadline {
+    static let seconds: TimeInterval = 30
+
+    static func expired(startedAt: Date, now: Date) -> Bool {
+        now.timeIntervalSince(startedAt) >= seconds
+    }
+}
+
+/// Which failure form the first-look step shows, resolved in
+/// one place so the precedence is pinnable: a published
+/// location failure owns the form as soon as it lands (it does
+/// not wait for the deadline); the deadline routes to the
+/// outstanding step's form — the location form (bucket
+/// `.noAnswer`: the wait produced neither a fix nor an error)
+/// while locating, the weather failure form once a place is
+/// known and weather is the outstanding step.
+enum FirstLookFailure: Equatable {
+    case location(LocationFailureBucket)
+    case weather
+
+    static func resolve(
+        locationBucket: LocationFailureBucket?,
+        deadlineExpired: Bool,
+        step: FirstLookStep,
+        hasContent: Bool
+    ) -> FirstLookFailure? {
+        if hasContent { return nil }
+        if let locationBucket { return .location(locationBucket) }
+        guard deadlineExpired else { return nil }
+        return step == .locating ? .location(.noAnswer) : .weather
+    }
+}
+
 // MARK: - RW-152 §4 (J1): the past-entry delete confirmation rule
 
 /// RW-152 §4 + owner ruling J1 (Nov 9, 2026): deleting a PAST

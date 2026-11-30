@@ -49,6 +49,25 @@ struct ContentView: View {
                         })
                     }
                 case .authorizedWhenInUse, .authorizedAlways:
+                    // RW-EMU-1: a published location failure in GPS
+                    // mode with nothing to show renders the SAME
+                    // failure form as onboarding's first-look step
+                    // (honest bucket line, Retry through the single
+                    // request owner, "Enter a city instead") —
+                    // before this, home sat on the loading skeleton
+                    // while the error went unconsumed, exactly as
+                    // onboarding did. Content still outranks it:
+                    // with an outfit on screen the failure never
+                    // replaces it.
+                    if viewModel.isUsingGPS,
+                       viewModel.weatherData == nil,
+                       let bucket = locationService.locationFailureBucket {
+                        LocationFailureView(
+                            bucket: bucket,
+                            onRetry: { locationService.ensureFix() },
+                            onEnterCity: { showManualLocationPicker = true }
+                        )
+                    } else {
                     // RW-6.2 precedence (resolved by HomePresentation,
                     // pinned by HomePresentationTests): content
                     // outranks the error. A failed refresh keeps the
@@ -61,13 +80,21 @@ struct ContentView: View {
                         errorMessage: viewModel.errorMessage
                     ) {
                     case .loading:
-                        LoadingView()
+                        LoadingView(
+                            statusText: FirstLookStep.resolve(
+                                hasPlace: locationService.location != nil || !viewModel.isUsingGPS,
+                                isWeatherLoading: viewModel.isLoading,
+                                hasWeatherData: viewModel.weatherData != nil
+                            ).statusText,
+                            onEnterCity: { showManualLocationPicker = true }
+                        )
                     case .error(let message):
                         ErrorView(message: message) {
                             refreshAppropriate()
                         }
                     case .content:
                         outfitView
+                    }
                     }
                 @unknown default:
                     LoadingView()
@@ -126,6 +153,16 @@ struct ContentView: View {
                 await viewModel.fetchWeather(for: location)
             }
         }
+        // RW-EMU-1: consume the published location error in GPS
+        // mode (the service publishes locationFailureBucket in
+        // the same write as locationError): the loading state
+        // clears and the failure form above renders. Mirrors
+        // onboarding's first-look consumption exactly.
+        .onChange(of: locationService.locationFailureBucket) { _, bucket in
+            guard bucket != nil, viewModel.isUsingGPS,
+                  viewModel.weatherData == nil else { return }
+            viewModel.isLoading = false
+        }
         .onAppear {
             // RW-14: wire the personal-hero store into the view model
             // (it consults the store on every hero resolution).
@@ -155,7 +192,8 @@ struct ContentView: View {
                 }
             } else if locationService.authorizationStatus == .authorizedWhenInUse ||
                locationService.authorizationStatus == .authorizedAlways {
-                locationService.requestLocation()
+                // RW-EMU-1: through the single coalescing owner.
+                locationService.ensureFix()
             }
         }
     }

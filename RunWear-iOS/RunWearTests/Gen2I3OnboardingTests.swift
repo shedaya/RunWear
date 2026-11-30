@@ -1,5 +1,7 @@
 import XCTest
 import SwiftUI
+import UIKit
+import CoreLocation
 
 /// Pins for the GEN-2 lane I3 fixes (walkthrough 2026-11-04, iOS
 /// census): W-17 (fork half), W-19, W-20, W-21, W-22, W-23.
@@ -296,5 +298,289 @@ final class Gen2I3OnboardingTests: XCTestCase {
                       "the inline picker is a shared control beside the menu picker")
         XCTAssertTrue(controls.contains("Image(systemName: \"checkmark\")"),
                       "the current choice is checkmarked in place — no dropdown to open")
+    }
+}
+
+// MARK: - RW-EMU-1 (2026-11-30): the first-look fix, iOS half
+//
+// The diagnosis (FIRST-LOOK-DIAGNOSIS.md §4/§5/§7): the
+// onboarding first-look step published locationError and never
+// consumed it, two requestLocation() calls raced, and no
+// deadline bounded the wait. These tests pin the fix's
+// behaviour where it is executable (LocationService, the pure
+// step/failure/deadline rules, the telemetry seam) and its
+// wiring where it lives in SwiftUI views (source pins, the
+// suite's standing pattern for view-layer behaviour).
+@MainActor
+final class RWEmu1FirstLookTests: XCTestCase {
+
+    private func sourceFile(_ relativePath: String) throws -> String {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .appendingPathComponent(relativePath)
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else {
+            throw XCTSkip("source of record unreachable at \(relativePath)")
+        }
+        return text
+    }
+
+    /// The delegate hops through a MainActor task; poll (with
+    /// suspension, so the hop can run) until `condition` holds.
+    private func waitUntil(_ condition: @MainActor () -> Bool) async {
+        for _ in 0..<200 {
+            if condition() { return }
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTFail("condition not met within ~2 s")
+    }
+
+    // MARK: Taxonomy (shared buckets with Android)
+
+    func testTaxonomyMapsLocationUnknownToNoFixAvailable() {
+        XCTAssertEqual(
+            LocationFailureTaxonomy.bucket(for: CLError(.locationUnknown)),
+            .noFixAvailable,
+            "kCLErrorLocationUnknown is the provider ANSWERING 'no fix'")
+    }
+
+    func testTaxonomyMapsEverythingElseToNoAnswer() {
+        XCTAssertEqual(
+            LocationFailureTaxonomy.bucket(for: CLError(.network)), .noAnswer)
+        XCTAssertEqual(
+            LocationFailureTaxonomy.bucket(for: CLError(.denied)), .noAnswer)
+        XCTAssertEqual(
+            LocationFailureTaxonomy.bucket(for: FirstFixTimeoutError()), .noAnswer,
+            "the deadline's synthetic timeout is the 'no answer' bucket")
+        XCTAssertEqual(
+            LocationFailureTaxonomy.bucket(
+                for: NSError(domain: "test", code: 42)), .noAnswer)
+    }
+
+    // MARK: ensureFix coalescing + settle
+
+    func testEnsureFixCoalescesConcurrentCallers() async {
+        let service = LocationService()
+        service.firstFixDeadlineSeconds = 60
+        service.ensureFix()
+        XCTAssertTrue(service.fixInFlight, "the first caller starts the one request")
+        service.ensureFix()
+        service.ensureFix()
+        XCTAssertTrue(service.fixInFlight,
+                      "concurrent callers coalesce onto the SAME in-flight request")
+        // The in-flight request's answer serves every caller:
+        // a fix settles it exactly once.
+        service.locationManager(
+            CLLocationManager(),
+            didUpdateLocations: [CLLocation(latitude: 40.7, longitude: -74.0)])
+        await waitUntil { service.location != nil }
+        XCTAssertFalse(service.fixInFlight, "a delivered fix settles the request")
+        XCTAssertNil(service.locationError)
+        // After settling, a new caller starts a fresh request.
+        service.ensureFix()
+        XCTAssertTrue(service.fixInFlight)
+    }
+
+    func testLocationErrorPublishesBucketAndSettles() async {
+        let service = LocationService()
+        service.firstFixDeadlineSeconds = 60
+        service.ensureFix()
+        service.locationManager(
+            CLLocationManager(), didFailWithError: CLError(.locationUnknown))
+        await waitUntil { service.locationError != nil }
+        XCTAssertEqual(service.locationFailureBucket, .noFixAvailable,
+                       "the error publishes WITH its bucket, in the same write")
+        XCTAssertFalse(service.fixInFlight,
+                       "an error settles the in-flight request (its deadline is cancelled)")
+    }
+
+    // MARK: First-fix deadline publishes a timeout through the same channel
+
+    func testFirstFixDeadlinePublishesTimeoutError() async {
+        let service = LocationService()
+        service.firstFixDeadlineSeconds = 0.05
+        service.ensureFix()
+        await waitUntil { service.locationError != nil }
+        XCTAssertTrue(service.locationError is FirstFixTimeoutError,
+                      "silence by the deadline publishes the synthetic timeout")
+        XCTAssertEqual(service.locationFailureBucket, .noAnswer,
+                       "…through the SAME locationError channel, bucketed noAnswer")
+        XCTAssertFalse(service.fixInFlight)
+    }
+
+    func testFixBeforeDeadlineCancelsTheTimeout() async {
+        let service = LocationService()
+        service.firstFixDeadlineSeconds = 0.05
+        service.ensureFix()
+        service.locationManager(
+            CLLocationManager(),
+            didUpdateLocations: [CLLocation(latitude: 40.7, longitude: -74.0)])
+        await waitUntil { service.location != nil }
+        try? await Task.sleep(nanoseconds: 150_000_000)
+        XCTAssertNil(service.locationError,
+                     "a fix inside the deadline means no timeout ever publishes")
+    }
+
+    // MARK: locationError consumption clears the loading state (wiring pins)
+
+    func testOnboardingConsumesLocationErrorAndClearsLoading_sourcePin() throws {
+        let onboarding = try sourceFile("../RunWear/Views/Onboarding/OnboardingView.swift")
+        XCTAssertTrue(onboarding.contains(".onChange(of: locationService.locationFailureBucket)"),
+                      "the first-look step observes the published location error (via its bucket)")
+        XCTAssertTrue(onboarding.contains("previewVM.isLoading = false"),
+                      "…and the consumption CLEARS the preview's loading state")
+        XCTAssertTrue(onboarding.contains("LocationFailureView("),
+                      "…and renders the location failure form")
+        XCTAssertTrue(onboarding.contains("locationService.ensureFix()"),
+                      "Retry / start route through the single request owner")
+        XCTAssertFalse(onboarding.contains("locationService.requestLocation()"),
+                       "no call site issues its own competing request anymore")
+    }
+
+    func testContentViewMirrorsTheConsumption_sourcePin() throws {
+        let content = try sourceFile("../RunWear/Views/ContentView.swift")
+        XCTAssertTrue(content.contains(".onChange(of: locationService.locationFailureBucket)"))
+        XCTAssertTrue(content.contains("viewModel.isLoading = false"),
+                      "home's GPS mode clears its loading state on the same publication")
+        XCTAssertTrue(content.contains("LocationFailureView("),
+                      "home renders the same failure form outside onboarding")
+        XCTAssertFalse(content.contains("locationService.requestLocation()"))
+    }
+
+    func testSingleRequestOwner_sourcePin() throws {
+        let service = try sourceFile("../RunWear/Services/LocationService.swift")
+        XCTAssertTrue(service.contains("func ensureFix()"))
+        XCTAssertTrue(service.contains("guard !fixInFlight else { return }"),
+                      "ensureFix coalesces: an in-flight request absorbs concurrent callers")
+        // The authorization callback — one of the two historical
+        // racing callers — goes through ensureFix now.
+        let auth = try XCTUnwrap(service.range(of: "locationManagerDidChangeAuthorization"))
+        XCTAssertTrue(service[auth.lowerBound...].contains("ensureFix()"),
+                      "the authorization callback uses the single owner")
+    }
+
+    // MARK: The failure-form resolution + the 30 s deadline rules
+
+    func testFirstLookFailureResolution() {
+        // A published location failure owns the form at once.
+        XCTAssertEqual(
+            FirstLookFailure.resolve(locationBucket: .noFixAvailable,
+                                     deadlineExpired: false, step: .locating,
+                                     hasContent: false),
+            .location(.noFixAvailable))
+        // Nothing outstanding before the deadline: no form.
+        XCTAssertNil(
+            FirstLookFailure.resolve(locationBucket: nil,
+                                     deadlineExpired: false, step: .locating,
+                                     hasContent: false))
+        // The deadline routes by the outstanding step.
+        XCTAssertEqual(
+            FirstLookFailure.resolve(locationBucket: nil,
+                                     deadlineExpired: true, step: .locating,
+                                     hasContent: false),
+            .location(.noAnswer))
+        XCTAssertEqual(
+            FirstLookFailure.resolve(locationBucket: nil,
+                                     deadlineExpired: true, step: .loadingWeather,
+                                     hasContent: false),
+            .weather)
+        // First content cancels everything.
+        XCTAssertNil(
+            FirstLookFailure.resolve(locationBucket: .noAnswer,
+                                     deadlineExpired: true, step: .locating,
+                                     hasContent: true))
+    }
+
+    func testFirstLookDeadlineRule() {
+        let start = Date(timeIntervalSince1970: 1_000)
+        XCTAssertFalse(FirstLookDeadline.expired(
+            startedAt: start, now: start.addingTimeInterval(29)))
+        XCTAssertTrue(FirstLookDeadline.expired(
+            startedAt: start, now: start.addingTimeInterval(30)))
+        XCTAssertEqual(FirstLookDeadline.seconds, 30)
+    }
+
+    func testFirstLookStepNamesTheActualStep() {
+        XCTAssertEqual(
+            FirstLookStep.resolve(hasPlace: false, isWeatherLoading: false,
+                                  hasWeatherData: false), .locating)
+        XCTAssertEqual(
+            FirstLookStep.resolve(hasPlace: true, isWeatherLoading: true,
+                                  hasWeatherData: false), .loadingWeather)
+        XCTAssertEqual(
+            FirstLookStep.resolve(hasPlace: true, isWeatherLoading: true,
+                                  hasWeatherData: true), .makingLook)
+        // The status lines are three DIFFERENT lines — no single
+        // line stretched across steps.
+        let lines = [FirstLookStep.locating.statusText,
+                     FirstLookStep.loadingWeather.statusText,
+                     FirstLookStep.makingLook.statusText]
+        XCTAssertEqual(Set(lines).count, 3, "each step names itself: \(lines)")
+    }
+
+    // MARK: Telemetry seam (step names + buckets only, no coordinates)
+
+    func testFirstLookTelemetryRecordsStepOutcomeAndBucket() {
+        FirstLookTelemetry.clear()
+        var captured: [FirstLookTelemetry.Record] = []
+        FirstLookTelemetry.installSink { captured.append($0) }
+        defer { FirstLookTelemetry.installSink(FirstLookTelemetry.defaultSink) }
+        let suite = UserDefaults(suiteName: "rw-emu1-telemetry-test")!
+        suite.set(false, forKey: "analyticsOptIn")
+        FirstLookTelemetry.record(
+            step: .locating, outcome: "location_failed",
+            bucket: .noFixAvailable, elapsedSeconds: 17.0, defaults: suite)
+        XCTAssertEqual(captured.count, 1)
+        XCTAssertEqual(captured.first?.step, "locating")
+        XCTAssertEqual(captured.first?.bucket, "no_fix_available")
+        let summary = captured.first?.summary() ?? ""
+        XCTAssertTrue(summary.contains("bucket=no_fix_available"))
+        XCTAssertFalse(summary.contains("40.7"),
+                       "the record carries NO coordinates — steps and buckets only")
+        XCTAssertEqual(FirstLookTelemetry.recent().count, 1)
+        FirstLookTelemetry.clear()
+    }
+
+    // MARK: JG-15 visual gate: render the failure forms
+
+    /// Renders the production LocationFailureView for both
+    /// buckets into render-artefacts/ (uploaded by ios-tests.yml
+    /// as runwear-ios-renders) so the forms are eyeball-checked,
+    /// not just asserted.
+    func testRenderLocationFailureForms() throws {
+        let dir = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .appendingPathComponent("../render-artefacts", isDirectory: true)
+            .standardizedFileURL
+        try FileManager.default.createDirectory(
+            at: dir, withIntermediateDirectories: true)
+        for (bucket, name) in [(LocationFailureBucket.noFixAvailable, "nofix"),
+                               (LocationFailureBucket.noAnswer, "noanswer")] {
+            let content = LocationFailureView(
+                bucket: bucket, onRetry: {}, onEnterCity: {})
+                .frame(width: 390, height: 560)
+                .background(AppTheme.background)
+            let renderer = ImageRenderer(content: content)
+            renderer.scale = 2
+            let image = try XCTUnwrap(renderer.uiImage, "render failed for \(name)")
+            let data = try XCTUnwrap(image.pngData(), "PNG encoding failed for \(name)")
+            try data.write(to: dir.appendingPathComponent(
+                "VQ-RWEMU1-ios-location-failure-\(name).png"))
+        }
+    }
+
+    // MARK: The skeleton escape + failure form surfaces exist
+
+    func testSkeletonEscapeAndFailureForm_sourcePin() throws {
+        let onboarding = try sourceFile("../RunWear/Views/Onboarding/OnboardingView.swift")
+        XCTAssertTrue(onboarding.contains("AppStrings.firstlookTooLong"),
+                      "the first-look loading surface carries the escape affordance from the start")
+        let supporting = try sourceFile("../RunWear/Views/SupportingViews.swift")
+        XCTAssertTrue(supporting.contains("struct LocationFailureView"),
+                      "the shared location-failure form lives with the supporting views")
+        XCTAssertTrue(supporting.contains("AppStrings.firstlookLocationFailedNoFix"))
+        XCTAssertTrue(supporting.contains("AppStrings.firstlookLocationFailedNoAnswer"),
+                      "the form's line is driven by the bucket")
+        XCTAssertTrue(supporting.contains("AppStrings.firstlookEnterCity"),
+                      "…with the enter-a-city door")
     }
 }

@@ -125,6 +125,11 @@ enum AppStrings {
         case "filter_heat": return "Heat"
         case "filter_rain": return "Rain"
         case "filter_snow": return "Snow"
+        case "firstlook_enter_city": return "Enter a city instead"
+        case "firstlook_loading_weather": return "Loading your weather…"
+        case "firstlook_location_failed_no_answer": return "Your location didn't answer. Check that location is on for RunWear, then try again — or enter a city instead."
+        case "firstlook_location_failed_no_fix": return "We couldn't find your location right now. Heading outside or away from thick walls can help — or enter a city instead."
+        case "firstlook_too_long": return "Taking too long? Enter a city instead"
         case "fit_option_mens": return "Men's"
         case "fit_option_womens": return "Women's"
         case "flow_add_photo": return "Add your photo"
@@ -813,6 +818,11 @@ enum AppStrings {
     static var filterHeat: String { raw("filter_heat") }
     static var filterRain: String { raw("filter_rain") }
     static var filterSnow: String { raw("filter_snow") }
+    static var firstlookEnterCity: String { raw("firstlook_enter_city") }
+    static var firstlookLoadingWeather: String { raw("firstlook_loading_weather") }
+    static var firstlookLocationFailedNoAnswer: String { raw("firstlook_location_failed_no_answer") }
+    static var firstlookLocationFailedNoFix: String { raw("firstlook_location_failed_no_fix") }
+    static var firstlookTooLong: String { raw("firstlook_too_long") }
     static var fitOptionMens: String { raw("fit_option_mens") }
     static var fitOptionWomens: String { raw("fit_option_womens") }
     static var flowAddPhoto: String { raw("flow_add_photo") }
