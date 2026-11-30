@@ -31,6 +31,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLog
 import java.io.File
 import java.io.FileOutputStream
 import kotlinx.datetime.LocalDateTime
@@ -57,6 +58,16 @@ import java.time.LocalDateTime as JavaLocalDateTime
  * The capture is drawn over a flat launcher-wallpaper color so
  * truncation, overlap, and dead space judge against a realistic
  * backdrop, and a blank-capture assertion guards the harness itself.
+ *
+ * RW-EMU-2 gate hardening: the blank guard alone certified Glance's
+ * white "Can't show content" error layout as a render for weeks —
+ * a white card on the blue wallpaper lights plenty of pixels. Every
+ * capture now also has to prove it is the widget's own composition:
+ * a majority-dark-surface check against the widget palette (the
+ * error layout contains none of those surfaces) and a ShadowLog
+ * check that Glance logged no "Error in Glance App Widget" during
+ * the session. A fresh-install (unseeded) fixture renders the
+ * never-loaded path the seeded fixtures cannot reach.
  *
  * PNGs land in build/render-out/ under the module dir.
  */
@@ -152,11 +163,39 @@ class WidgetRenderTest {
         render(lastGood, "runwear-widget-121-winter.png")
     }
 
+    /**
+     * Fresh install: NO seeded last-good. The two-phase provider posts
+     * Loading immediately, the reload then resolves (in this harness
+     * the Hilt entry point cannot resolve against a plain Application,
+     * which the provider now converts to its authored Error state
+     * instead of throwing into Glance's error layout), and the settled
+     * frame must be that authored card on the widget's own dark
+     * ground — the exact state the QA lane's launcher showed as
+     * "Can't show content" before the fix.
+     */
+    @Test
+    fun renderFreshInstallTile() {
+        runBlocking { WidgetLastGoodStore(context).clear() }
+        val view = driveSession(settle = true, outName = "runwear-widget-fresh-install.png")
+        captureAndAssert(view, "runwear-widget-fresh-install.png")
+    }
+
     private var nextWidgetId = 7100
 
     private fun render(lastGood: WidgetLastGood, outName: String) {
         runBlocking { WidgetLastGoodStore(context).write(lastGood) }
+        val view = driveSession(settle = false, outName = outName)
+        captureAndAssert(view, outName)
+    }
 
+    /**
+     * Registers a fresh widget id with the shadow manager, drives one
+     * update() session, and returns the posted view. With [settle] the
+     * poll continues until the drawn content stops changing (the
+     * two-phase provider posts Loading before its final state); the
+     * content hash, not the view instance, is the stability signal.
+     */
+    private fun driveSession(settle: Boolean, outName: String): View {
         val manager = AppWidgetManager.getInstance(context)
         val shadow = Shadows.shadowOf(manager)
         val info = AppWidgetProviderInfo().apply {
@@ -185,23 +224,56 @@ class WidgetRenderTest {
                 // The production widget's sizeMode is already Exact.
                 OutfitWidget().update(context, AppWidgetId(attemptId))
             }
-            repeat(300) {
+            var lastHash = Long.MIN_VALUE
+            var stablePolls = 0
+            repeat(400) {
                 Robolectric.flushForegroundThreadScheduler()
                 Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-                view = runCatching { shadow.getViewFor(attemptId) }.getOrNull()
-                if (view != null) return@repeat
+                val candidate = runCatching { shadow.getViewFor(attemptId) }.getOrNull()
+                if (candidate != null) {
+                    view = candidate
+                    if (!settle) return@repeat
+                    val hash = contentHash(candidate)
+                    if (hash == lastHash) {
+                        stablePolls++
+                        if (stablePolls >= 10) return@repeat
+                    } else {
+                        lastHash = hash
+                        stablePolls = 0
+                    }
+                }
                 Thread.sleep(50)
             }
             job.cancel()
         }
         assertNotNull("Glance session never posted a view for $outName", view)
-        val rendered: View = view!!
+        return view!!
+    }
 
+    /** Cheap sampled-content fingerprint of a posted view, drawn at tile size. */
+    private fun contentHash(view: View): Long {
+        val bitmap = drawTile(view)
+        var hash = 0L
+        var y = 0
+        while (y < bitmap.height) {
+            var x = 0
+            while (x < bitmap.width) {
+                val px = bitmap.getPixel(x, y)
+                hash = hash * 31 + px
+                x += 8
+            }
+            y += 8
+        }
+        return hash
+    }
+
+    private fun drawTile(rendered: View): Bitmap {
         val density = context.resources.displayMetrics.density
         val wPx = (TILE_W_DP * density).toInt()
         val hPx = (TILE_H_DP * density).toInt()
-        val parent = FrameLayout(context)
-        parent.addView(rendered)
+        if (rendered.parent == null) {
+            FrameLayout(context).addView(rendered)
+        }
         rendered.measure(
             View.MeasureSpec.makeMeasureSpec(wPx, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(hPx, View.MeasureSpec.EXACTLY)
@@ -211,6 +283,11 @@ class WidgetRenderTest {
         val canvas = Canvas(bitmap)
         canvas.drawColor(Color.rgb(0x3D, 0x6E, 0x8C))
         rendered.draw(canvas)
+        return bitmap
+    }
+
+    private fun captureAndAssert(rendered: View, outName: String) {
+        val bitmap = drawTile(rendered)
 
         val outDir = File("build/render-out").apply { mkdirs() }
         FileOutputStream(File(outDir, outName)).use {
@@ -237,6 +314,54 @@ class WidgetRenderTest {
             "widget capture $outName looks blank ($lit/$sampled)",
             sampled > 0 && lit > sampled / 100
         )
+
+        // RW-EMU-2 content gate: the frame must be the widget's own
+        // dark surfaces (ground #16130F, panel #211D17, card #2A251E).
+        // Glance's error layout — the white "Can't show content" card
+        // this gate previously certified — contains none of them, so
+        // it fails here even though it passes the blank guard above.
+        var surface = 0
+        var surfaceSampled = 0
+        var sy = 0
+        while (sy < bitmap.height) {
+            var sx = 0
+            while (sx < bitmap.width) {
+                if (isWidgetSurface(bitmap.getPixel(sx, sy))) surface++
+                surfaceSampled++
+                sx += 2
+            }
+            sy += 2
+        }
+        assertTrue(
+            "widget capture $outName is not the widget's own composition " +
+                "(dark-surface pixels $surface/$surfaceSampled) — " +
+                "it reads as Glance's error layout",
+            surfaceSampled > 0 && surface > surfaceSampled / 4
+        )
+
+        // RW-EMU-2 log gate: Glance must not have logged its error
+        // line during the session — that log IS the composition
+        // failure, whatever the posted frame looks like.
+        val glanceErrors = ShadowLog.getLogsForTag("GlanceAppWidget").filter {
+            it.msg?.contains("Error in Glance App Widget") == true
+        }
+        assertTrue(
+            "Glance logged a widget error during $outName: " +
+                (glanceErrors.firstOrNull()?.msg ?: ""),
+            glanceErrors.isEmpty()
+        )
+    }
+
+    /** Within tolerance of one of the widget's three dark surfaces. */
+    private fun isWidgetSurface(px: Int): Boolean {
+        val r = Color.red(px)
+        val g = Color.green(px)
+        val b = Color.blue(px)
+        fun near(sr: Int, sg: Int, sb: Int) =
+            kotlin.math.abs(r - sr) <= 12 &&
+                kotlin.math.abs(g - sg) <= 12 &&
+                kotlin.math.abs(b - sb) <= 12
+        return near(0x16, 0x13, 0x0F) || near(0x21, 0x1D, 0x17) || near(0x2A, 0x25, 0x1E)
     }
 
     companion object {

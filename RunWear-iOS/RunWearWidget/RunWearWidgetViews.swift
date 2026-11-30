@@ -37,6 +37,26 @@ struct RunWearWidgetEntryView: View {
 
     private var resolvedFamily: WidgetFamily { familyOverride ?? family }
 
+    /// RW-EMU-2: the compositions own their bottom inset. As
+    /// shipped, the entry view carried no padding of its own, so
+    /// each family's last line was bottom-anchored flush against
+    /// the frame edge — its clearance was whatever the host
+    /// happened to leave, and one more content line pushed it
+    /// off-canvas. Small and Large (the families whose
+    /// compositions bottom-anchor a footer line) reserve this
+    /// inset inside their own frame.
+    private static let ownedBottomInset: CGFloat = 8
+
+    /// RW-EMU-2: the Large outfit stack's named-secondary cap.
+    /// Base + layers (≤2 by construction) + bottom never shed;
+    /// the secondary garments are the stack's only unbounded
+    /// element, so past this many named lines the rest fold into
+    /// the honest "+N more" count Small already uses — the same
+    /// treatment, at the size that names garments. The bounded
+    /// stack (≤7 garment lines) is what guarantees the stats
+    /// footer stays on-canvas at Large's xLarge type cap.
+    private static let largeSecondaryNameCap = 3
+
     var body: some View {
         Group {
             if let record = entry.record {
@@ -125,6 +145,9 @@ struct RunWearWidgetEntryView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
         }
+        // RW-EMU-2: owned bottom inset (see ownedBottomInset) —
+        // the supporting line is Small's bottom-anchored footer.
+        .padding(.bottom, Self.ownedBottomInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
@@ -288,10 +311,24 @@ struct RunWearWidgetEntryView: View {
                 Text(record.bottomName)
                     .font(.body)
                     .foregroundColor(AppTheme.inkPrimary)
-                ForEach(record.secondaryNames, id: \.self) { name in
-                    Text(name)
-                        .font(.body)
-                        .foregroundColor(AppTheme.inkSecondary)
+                // RW-EMU-2: the secondary garments are capped by
+                // name (see largeSecondaryNameCap); the remainder
+                // rides the last named line as the caption-sized
+                // "+N more" suffix run — Small's treatment, exactly.
+                let shownSecondary = Array(record.secondaryNames.prefix(Self.largeSecondaryNameCap))
+                let hiddenSecondary = record.secondaryNames.count - shownSecondary.count
+                ForEach(Array(shownSecondary.enumerated()), id: \.offset) { index, name in
+                    if index == shownSecondary.count - 1 && hiddenSecondary > 0 {
+                        (Text(name) + Text(AppStrings.widgetMoreSuffix(hiddenSecondary))
+                            .font(.caption)
+                            .foregroundColor(AppTheme.inkSecondary))
+                            .font(.body)
+                            .foregroundColor(AppTheme.inkSecondary)
+                    } else {
+                        Text(name)
+                            .font(.body)
+                            .foregroundColor(AppTheme.inkSecondary)
+                    }
                 }
             }
 
@@ -309,6 +346,9 @@ struct RunWearWidgetEntryView: View {
                 .foregroundColor(AppTheme.inkSecondary)
                 .lineLimit(1)
         }
+        // RW-EMU-2: owned bottom inset (see ownedBottomInset) —
+        // the stats line is Large's bottom-anchored footer.
+        .padding(.bottom, Self.ownedBottomInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         // GEN-6 (RW-67): at accessibility Dynamic Type sizes
         // the large composition measured a 948.5 pt fitting

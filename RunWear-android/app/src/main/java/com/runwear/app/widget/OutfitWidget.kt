@@ -3,6 +3,9 @@ package com.runwear.app.widget
 import android.content.Context
 import android.util.Log
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -135,30 +138,19 @@ class OutfitWidget : GlanceAppWidget() {
                 .preferencesFlow.first().temperatureUnit
         }.getOrDefault(com.runwear.shared.domain.model.TemperatureUnit.FAHRENHEIT)
 
-        val state: WidgetState = when {
-            lastGood != null &&
-                WidgetFreshness.ageMs(lastGood.savedAtEpochMs, nowMs) < WidgetFreshness.FRESH_ENOUGH_MS ->
-                lastGood.toWidgetState(displayUnit)
+        val lastGoodState = lastGood?.toWidgetState(displayUnit)
+        val freshEnough = lastGood != null &&
+            WidgetFreshness.ageMs(lastGood.savedAtEpochMs, nowMs) < WidgetFreshness.FRESH_ENOUGH_MS
 
-            else -> when (val outcome = WidgetDataLoader.load(
-                weatherRepository = entryPoint(context).weatherRepository(),
-                preferencesRepository = entryPoint(context).preferencesRepository(),
-                locationProvider = entryPoint(context).locationProvider(),
-                getOutfitRecommendation = entryPoint(context).getOutfitRecommendation()
-            )) {
-                is WidgetDataLoader.Outcome.Success -> {
-                    // Just persist; this very render shows the fresh data and
-                    // the publisher's updateAll belongs to out-of-band writes.
-                    store.write(outcome.lastGood)
-                    outcome.lastGood.toWidgetState(displayUnit)
-                }
-                WidgetDataLoader.Outcome.NoPermission ->
-                    lastGood?.toWidgetState(displayUnit) ?: WidgetState.NoPermission
-                is WidgetDataLoader.Outcome.Failed ->
-                    lastGood?.toWidgetState(displayUnit)
-                        ?: WidgetState.Error(outcome.category, outcome.detail)
-            }
-        }
+        // RW-EMU-2 two-phase render: the immediate state — the last-good
+        // when one exists (fresh or stale; its age label says which),
+        // otherwise Loading — is composed and posted FIRST, and the
+        // reload runs afterwards, swapping the state in place when it
+        // lands. The reload used to be awaited before provideContent,
+        // so a widget that needed one showed the host's own placeholder
+        // for the whole load (up to the location chain's ~15 s bound)
+        // before any authored state appeared.
+        var state by mutableStateOf<WidgetState>(lastGoodState ?: WidgetState.Loading)
 
         provideContent {
             val prefs = currentState<Preferences>()
@@ -169,6 +161,43 @@ class OutfitWidget : GlanceAppWidget() {
             GlanceTheme {
                 WidgetContent(state, refreshing)
             }
+        }
+
+        if (freshEnough) return
+
+        // Reload phase. WidgetDataLoader maps its own failures to
+        // Outcome.Failed; the runCatching covers the one throw point
+        // outside it — entry-point resolution — so provideGlance never
+        // throws into Glance's error layout (the RW-EMU-2 disease: the
+        // host's "Can't show content" card instead of the authored
+        // states). A failed reload with a last-good keeps it on screen;
+        // without one, the authored Error state renders, Retry included.
+        val outcome = runCatching {
+            WidgetDataLoader.load(
+                weatherRepository = entryPoint(context).weatherRepository(),
+                preferencesRepository = entryPoint(context).preferencesRepository(),
+                locationProvider = entryPoint(context).locationProvider(),
+                getOutfitRecommendation = entryPoint(context).getOutfitRecommendation()
+            )
+        }.getOrElse { e ->
+            Log.e("OutfitWidget", "loadWidgetData: reload failed before the loader", e)
+            WidgetDataLoader.Outcome.Failed(
+                WidgetErrorCategory.WEATHER, e.message ?: "Unknown error"
+            )
+        }
+        when (outcome) {
+            is WidgetDataLoader.Outcome.Success -> {
+                // Just persist; this session swaps its own state, and
+                // the publisher's updateAll belongs to out-of-band writes.
+                store.write(outcome.lastGood)
+                state = outcome.lastGood.toWidgetState(displayUnit)
+            }
+            WidgetDataLoader.Outcome.NoPermission ->
+                if (lastGood == null) state = WidgetState.NoPermission
+            is WidgetDataLoader.Outcome.Failed ->
+                if (lastGood == null) {
+                    state = WidgetState.Error(outcome.category, outcome.detail)
+                }
         }
     }
 }
@@ -268,6 +297,18 @@ private fun WidgetContent(state: WidgetState, refreshing: Boolean) {
     }
 }
 
+/**
+ * Widget strings are resolved through Glance's own [LocalContext] —
+ * NEVER androidx.compose.ui.res.stringResource: that reader requires
+ * Compose UI's LocalConfiguration, which a Glance composition does not
+ * provide, and it throws IllegalStateException on first use. RW-EMU-2:
+ * every widget state carried at least one such call, so every
+ * composition died and the host showed Glance's "Can't show content"
+ * error layout instead of the authored states.
+ */
+@Composable
+private fun widgetString(resId: Int): String = LocalContext.current.getString(resId)
+
 @Composable
 private fun RefreshAffordance(refreshing: Boolean) {
     if (refreshing) {
@@ -278,7 +319,7 @@ private fun RefreshAffordance(refreshing: Boolean) {
     } else {
         Image(
             provider = ImageProvider(R.drawable.ic_widget_refresh),
-            contentDescription = androidx.compose.ui.res.stringResource(com.runwear.app.R.string.widget_refresh),
+            contentDescription = widgetString(R.string.widget_refresh),
             modifier = GlanceModifier
                 .size(15.dp)
                 .clickable(actionRunCallback<RefreshWidgetAction>()),
@@ -498,7 +539,7 @@ private fun HeroBlock(state: WidgetState.Success, plan: WidgetLayout.SlotPlan) {
     Column(modifier = GlanceModifier.fillMaxWidth()) {
         if (plan.showTempLabel) {
             Text(
-                text = androidx.compose.ui.res.stringResource(com.runwear.app.R.string.widget_feels_like_caps),
+                text = widgetString(R.string.widget_feels_like_caps),
                 style = TextStyle(
                     color = ColorProvider(WidgetTextSecondary),
                     fontSize = WidgetLayout.Sizes.TEMP_LABEL.sp,
@@ -760,20 +801,20 @@ private fun OutfitItemChip(item: ClothingItem) {
 @Composable
 private fun LoadingContent(kind: WidgetLayout.Kind) {
     when (kind) {
-        WidgetLayout.Kind.SMALL -> CenteredStateText("RunWear", androidx.compose.ui.res.stringResource(com.runwear.app.R.string.widget_loading))
-        WidgetLayout.Kind.HORIZONTAL -> StripStateText(androidx.compose.ui.res.stringResource(com.runwear.app.R.string.widget_loading_strip))
+        WidgetLayout.Kind.SMALL -> CenteredStateText("RunWear", widgetString(R.string.widget_loading))
+        WidgetLayout.Kind.HORIZONTAL -> StripStateText(widgetString(R.string.widget_loading_strip))
         WidgetLayout.Kind.MEDIUM_SQUARE, WidgetLayout.Kind.LARGE ->
-            AnchoredStateText(androidx.compose.ui.res.stringResource(com.runwear.app.R.string.widget_loading_outfit), null)
+            AnchoredStateText(widgetString(R.string.widget_loading_outfit), null)
     }
 }
 
 @Composable
 private fun NoPermissionContent(kind: WidgetLayout.Kind) {
     when (kind) {
-        WidgetLayout.Kind.SMALL -> CenteredStateText(androidx.compose.ui.res.stringResource(com.runwear.app.R.string.widget_location_needed), androidx.compose.ui.res.stringResource(com.runwear.app.R.string.widget_tap_to_enable))
-        WidgetLayout.Kind.HORIZONTAL -> StripStateText(androidx.compose.ui.res.stringResource(com.runwear.app.R.string.widget_location_strip))
+        WidgetLayout.Kind.SMALL -> CenteredStateText(widgetString(R.string.widget_location_needed), widgetString(R.string.widget_tap_to_enable))
+        WidgetLayout.Kind.HORIZONTAL -> StripStateText(widgetString(R.string.widget_location_strip))
         WidgetLayout.Kind.MEDIUM_SQUARE, WidgetLayout.Kind.LARGE ->
-            AnchoredStateText(androidx.compose.ui.res.stringResource(com.runwear.app.R.string.widget_location_needed), androidx.compose.ui.res.stringResource(com.runwear.app.R.string.widget_tap_enable_location))
+            AnchoredStateText(widgetString(R.string.widget_location_needed), widgetString(R.string.widget_tap_enable_location))
     }
 }
 
@@ -971,7 +1012,7 @@ private fun RetryRow() {
         )
         Spacer(modifier = GlanceModifier.width(5.dp))
         Text(
-            text = androidx.compose.ui.res.stringResource(com.runwear.app.R.string.widget_retry),
+            text = widgetString(R.string.widget_retry),
             style = TextStyle(
                 color = ColorProvider(WidgetPrimary),
                 fontSize = 12.sp,
