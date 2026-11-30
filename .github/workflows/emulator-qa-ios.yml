@@ -140,6 +140,17 @@ jobs:
         run: |
           xcrun simctl spawn "$SIM_UDID" log show --last 20m --style compact --predicate 'subsystem == "com.runwear.diag"' > "$RUNNER_TEMP/simlog-rwdiag.txt" 2>&1 || true
           wc -l "$RUNNER_TEMP/simlog-rwdiag.txt" || true
+          # The app's own RWDIAG evidence file lives in its container
+          # (Info-level unified-log entries are not persisted in the
+          # simulator, so the file is the reliable channel).
+          CONTAINER="$(xcrun simctl get_app_container "$SIM_UDID" com.uptimeventures.runwear data 2>/dev/null || true)"
+          echo "app container: $CONTAINER"
+          if [ -n "$CONTAINER" ] && [ -f "$CONTAINER/Documents/rwdiag-firstlook.txt" ]; then
+            cp "$CONTAINER/Documents/rwdiag-firstlook.txt" "$RUNNER_TEMP/rwdiag-firstlook.txt"
+            cat "$RUNNER_TEMP/rwdiag-firstlook.txt"
+          else
+            echo "no rwdiag-firstlook.txt in app container"
+          fi
 
       - name: Export walkthrough screenshots
         if: always()
@@ -181,6 +192,7 @@ jobs:
             ${{ runner.temp }}/xcodebuild-uiqa.log
             ${{ runner.temp }}/xcodebuild-widgets.log
             ${{ runner.temp }}/simlog-rwdiag.txt
+            ${{ runner.temp }}/rwdiag-firstlook.txt
             RunWear-iOS/render-artefacts
           if-no-files-found: ignore
 

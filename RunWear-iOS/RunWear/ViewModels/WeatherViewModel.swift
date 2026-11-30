@@ -7,6 +7,22 @@ import OSLog
 /// RWDIAG (temporary, QA branch only — RW-EMU-1 diagnosis).
 private let rwDiagLogVM = Logger(subsystem: "com.runwear.diag", category: "firstlook")
 
+/// RWDIAG: file-append twin of the LocationService helper (same
+/// Documents/rwdiag-firstlook.txt evidence file).
+private func rwDiagFileVM(_ message: String) {
+    let line = "\(Date().timeIntervalSince1970) \(message)\n"
+    guard let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first,
+          let data = line.data(using: .utf8) else { return }
+    let url = dir.appendingPathComponent("rwdiag-firstlook.txt")
+    if let handle = try? FileHandle(forWritingTo: url) {
+        handle.seekToEndOfFile()
+        handle.write(data)
+        try? handle.close()
+    } else {
+        try? data.write(to: url)
+    }
+}
+
 /// Persistence for the user's manually chosen location — the iOS
 /// counterpart of Android's PreferencesRepository.SavedLocation,
 /// which the Android app (and its widget) read first on launch.
@@ -395,6 +411,7 @@ class WeatherViewModel: ObservableObject {
 
     func fetchWeather(for location: CLLocation) async {
         rwDiagLogVM.info("fetchWeather entry: \(location.coordinate.latitude, privacy: .public),\(location.coordinate.longitude, privacy: .public)")
+        rwDiagFileVM("fetchWeather entry:  ...")
         fetchEpoch += 1
         let epoch = fetchEpoch
         isLoading = true
@@ -413,6 +430,7 @@ class WeatherViewModel: ObservableObject {
                 longitude: location.coordinate.longitude
             )
             rwDiagLogVM.info("fetchWeather: weather fetch returned")
+            rwDiagFileVM("fetchWeather: weather fetch returned ...")
             // S6-28: a superseded fetch commits nothing.
             guard epoch == fetchEpoch else { return }
 
@@ -462,6 +480,7 @@ class WeatherViewModel: ObservableObject {
 
         } catch {
             rwDiagLogVM.info("fetchWeather: threw \(error.localizedDescription, privacy: .public)")
+            rwDiagFileVM("fetchWeather: threw  ...")
             // GEN-5 (RW-29 FA-15): the error surface speaks in
             // authored words (design-spec §17 / frame 47: name
             // the failure and what is safe) — never the raw

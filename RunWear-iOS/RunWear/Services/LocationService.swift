@@ -6,6 +6,24 @@ import OSLog
 /// checkpoints for the first-look chain, subsystem com.runwear.diag.
 let rwDiagLog = Logger(subsystem: "com.runwear.diag", category: "firstlook")
 
+/// RWDIAG: append a timestamped line to Documents/rwdiag-firstlook.txt.
+/// The simulator's unified log does not persist Info-level entries, so
+/// this file (pulled from the app container by the QA workflow) is the
+/// evidence channel that survives the run.
+func rwDiagFile(_ message: String) {
+    let line = "\(Date().timeIntervalSince1970) \(message)\n"
+    guard let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first,
+          let data = line.data(using: .utf8) else { return }
+    let url = dir.appendingPathComponent("rwdiag-firstlook.txt")
+    if let handle = try? FileHandle(forWritingTo: url) {
+        handle.seekToEndOfFile()
+        handle.write(data)
+        try? handle.close()
+    } else {
+        try? data.write(to: url)
+    }
+}
+
 // MARK: - RW-93: the launch-gate decision
 //
 // On a cold relaunch, CLLocationManager can read .notDetermined
@@ -61,6 +79,7 @@ class LocationService: NSObject, ObservableObject {
         // on that stale value.
         authorizationStatus = locationManager.authorizationStatus
         rwDiagLog.info("LocationService init: seeded authorizationStatus=\(self.authorizationStatus.rawValue, privacy: .public)")
+        rwDiagFile("LocationService init: seeded authorizationStatus= ...")
         // RW-93: a seeded DETERMINED status is a resolution; a
         // seeded .notDetermined is not (it may be the cold-launch
         // transient) — the delegate callback below resolves it.
@@ -69,11 +88,13 @@ class LocationService: NSObject, ObservableObject {
 
     func requestPermission() {
         rwDiagLog.info("requestPermission() called")
+        rwDiagFile("requestPermission() called ...")
         locationManager.requestWhenInUseAuthorization()
     }
 
     func requestLocation() {
         rwDiagLog.info("requestLocation() called")
+        rwDiagFile("requestLocation() called ...")
         locationError = nil
         locationManager.requestLocation()
     }
@@ -160,6 +181,7 @@ class LocationService: NSObject, ObservableObject {
 extension LocationService: CLLocationManagerDelegate {
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         rwDiagLog.info("didUpdateLocations: count=\(locations.count, privacy: .public) last=\(locations.last?.coordinate.latitude ?? -999, privacy: .public),\(locations.last?.coordinate.longitude ?? -999, privacy: .public)")
+        rwDiagFile("didUpdateLocations: count= ...")
         Task { @MainActor in
             // RW-162 G2: a delivery batch is chronological —
             // its LAST fix is the newest. The pre-fix code took
@@ -172,6 +194,7 @@ extension LocationService: CLLocationManagerDelegate {
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         rwDiagLog.info("didFailWithError: \(error.localizedDescription, privacy: .public)")
+        rwDiagFile("didFailWithError:  ...")
         Task { @MainActor in
             receiveError(error)
         }
@@ -179,8 +202,10 @@ extension LocationService: CLLocationManagerDelegate {
 
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         rwDiagLog.info("locationManagerDidChangeAuthorization fired")
+        rwDiagFile("locationManagerDidChangeAuthorization fired ...")
         Task { @MainActor in
             rwDiagLog.info("authorization resolved: status=\(manager.authorizationStatus.rawValue, privacy: .public)")
+            rwDiagFile("authorization resolved: status= ...")
             authorizationStatus = manager.authorizationStatus
             // RW-93: the first callback resolves this launch's
             // authorization, whatever it reports.
