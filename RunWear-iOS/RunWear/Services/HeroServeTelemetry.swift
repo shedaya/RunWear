@@ -132,6 +132,120 @@ enum HeroServeTelemetry {
     }
 }
 
+/// RW-EMU-1: first-look telemetry (diagnosis §5 item 13 /
+/// §7.2.7). Before this, nothing in the app recorded first-look
+/// duration, outcome, or failure — the dead-end first look was
+/// found by a camera, not by data. Records carry ONLY the step
+/// name, the outcome, the failure bucket, and the elapsed
+/// seconds — never coordinates or place names.
+///
+/// The local seam mirrors `HeroServeTelemetry` exactly (console
+/// log + bounded in-memory history + a replaceable sink tests
+/// capture). The remote half is opt-in-consistent: a record
+/// files through the existing feedback channel under the
+/// `diagnostics` machine category ONLY when the user has turned
+/// on "Help improve the app" (`analyticsOptIn`, default off) —
+/// the local record is kept either way.
+enum FirstLookTelemetry {
+    struct Record: Equatable {
+        let step: String
+        let outcome: String
+        let bucket: String?
+        let elapsedSeconds: Double?
+
+        func summary() -> String {
+            var parts = ["first_look", "step=\(step)", "outcome=\(outcome)"]
+            if let bucket { parts.append("bucket=\(bucket)") }
+            if let elapsedSeconds {
+                parts.append(String(format: "elapsed=%.1fs", elapsedSeconds))
+            }
+            return parts.joined(separator: " ")
+        }
+    }
+
+    typealias Sink = (Record) -> Void
+
+    static let defaultSink: Sink = { record in
+        print("[FirstLook] \(record.summary())")
+    }
+
+    private static let lock = NSLock()
+    private static var sink: Sink = defaultSink
+    private static var history: [Record] = []
+    private static let maxHistory = 64
+
+    static func installSink(_ newSink: @escaping Sink) {
+        lock.lock()
+        sink = newSink
+        lock.unlock()
+    }
+
+    static func recent() -> [Record] {
+        lock.lock()
+        defer { lock.unlock() }
+        return history
+    }
+
+    static func clear() {
+        lock.lock()
+        history.removeAll()
+        lock.unlock()
+    }
+
+    /// Record one first-look outcome. `bucket` is the raw value
+    /// of a `LocationFailureBucket` for location failures, nil
+    /// otherwise. Never throws into the load path.
+    static func record(
+        step: FirstLookStep,
+        outcome: String,
+        bucket: LocationFailureBucket? = nil,
+        elapsedSeconds: Double? = nil,
+        defaults: UserDefaults = .standard
+    ) {
+        let record = Record(
+            step: step.rawValue,
+            outcome: outcome,
+            bucket: bucket?.rawValue,
+            elapsedSeconds: elapsedSeconds
+        )
+        let currentSink: Sink
+        lock.lock()
+        history.append(record)
+        while history.count > maxHistory { history.removeFirst() }
+        currentSink = sink
+        lock.unlock()
+        currentSink(record)
+        // Opt-in-consistent remote filing (see the type note).
+        guard defaults.bool(forKey: "analyticsOptIn") else { return }
+        file(record)
+    }
+
+    /// File one record remotely under the diagnostics category,
+    /// through the same FeedbackPayloads door as
+    /// `HeroServeDiagnostics`. Best-effort, fire-and-forget.
+    private static func file(_ record: Record) {
+        guard let data = FeedbackPayloads.feedbackData(
+                  appVersion: HeroFlagService.appVersion ?? "unknown",
+                  installId: FeedbackSubmissionService.installId(),
+                  categoryId: FeedbackRouting.diagnosticsCategory,
+                  text: record.summary(),
+                  replyEmail: nil,
+                  entryPoint: "first_look",
+                  bundle: ["engineVersion": OutfitRecommendationService.engineVersion]
+              ),
+              let url = URL(string: FeedbackRouting.Destination.feedback.urlString) else {
+            return
+        }
+        Task {
+            var request = URLRequest(url: url)
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = data
+            _ = try? await URLSession.shared.data(for: request)
+        }
+    }
+}
+
 /// WS-7 / RW-26(c): the remote half of serve-source telemetry.
 ///
 /// A bundled-fallback serve is the one hero serve that leaves no

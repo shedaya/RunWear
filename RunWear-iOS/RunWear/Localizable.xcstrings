@@ -15721,6 +15721,661 @@
         }
       }
     },
+    "firstlook_loading_weather": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading your weather…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cargando tu clima…"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carregando seu clima…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Wetter wird geladen…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chargement de votre météo…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caricamento del tuo meteo…"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je weer wordt geladen…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "天気を読み込んでいます…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "날씨를 불러오는 중…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在加载你的天气…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在載入你的天氣…"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جارٍ تحميل الطقس الخاص بك…"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "आपका मौसम लोड हो रहा है…"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memuat cuacamu…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hava durumun yükleniyor…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ładowanie Twojej pogody…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загружаем вашу погоду…"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laddar ditt väder…"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "กำลังโหลดสภาพอากาศของคุณ…"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang tải thời tiết của bạn…"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завантажуємо вашу погоду…"
+          }
+        }
+      }
+    },
+    "firstlook_location_failed_no_fix": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We couldn't find your location right now. Heading outside or away from thick walls can help — or enter a city instead."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No pudimos encontrar tu ubicación ahora mismo. Salir al exterior o alejarte de paredes gruesas puede ayudar, o ingresa una ciudad."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não conseguimos encontrar sua localização agora. Sair ou se afastar de paredes grossas pode ajudar — ou insira uma cidade."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wir konnten deinen Standort gerade nicht finden. Nach draußen zu gehen oder dich von dicken Wänden zu entfernen kann helfen — oder gib stattdessen eine Stadt ein."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nous n'avons pas pu trouver votre position pour le moment. Sortir ou vous éloigner des murs épais peut aider — ou saisissez plutôt une ville."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non siamo riusciti a trovare la tua posizione in questo momento. Uscire o allontanarti da muri spessi può aiutare — oppure inserisci una città."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We konden je locatie nu niet vinden. Naar buiten gaan of weg van dikke muren kan helpen — of voer in plaats daarvan een stad in."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現在地を見つけられませんでした。屋外に出るか、厚い壁から離れると改善することがあります。または都市を入力してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 위치를 찾을 수 없습니다. 밖으로 나가거나 두꺼운 벽에서 멀어지면 도움이 될 수 있습니다. 또는 도시를 입력하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前无法找到你的位置。到户外或远离厚墙可能会有帮助——或者改为输入城市。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前無法找到你的位置。到戶外或遠離厚牆可能會有幫助——或者改為輸入城市。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم نتمكن من العثور على موقعك الآن. الخروج إلى الخارج أو الابتعاد عن الجدران السميكة قد يساعد — أو أدخل مدينة بدلاً من ذلك."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "हम अभी आपका स्थान नहीं ढूँढ सके। बाहर जाना या मोटी दीवारों से दूर जाना मदद कर सकता है — या इसके बजाय कोई शहर दर्ज करें।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kami tidak dapat menemukan lokasimu saat ini. Pergi ke luar atau menjauh dari dinding tebal dapat membantu — atau masukkan kota sebagai gantinya."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şu anda konumunu bulamadık. Dışarı çıkmak veya kalın duvarlardan uzaklaşmak yardımcı olabilir — ya da bunun yerine bir şehir gir."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie mogliśmy teraz znaleźć Twojej lokalizacji. Wyjście na zewnątrz lub odejście od grubych ścian może pomóc — albo wpisz miasto."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось определить ваше местоположение. Может помочь выход на улицу или отход от толстых стен — или введите город."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vi kunde inte hitta din plats just nu. Att gå ut eller bort från tjocka väggar kan hjälpa — eller ange en stad istället."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เราไม่พบตำแหน่งของคุณในขณะนี้ การออกไปข้างนอกหรือห่างจากผนังหนาอาจช่วยได้ — หรือป้อนเมืองแทน"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiện không tìm thấy vị trí của bạn. Ra ngoài trời hoặc tránh xa tường dày có thể hữu ích — hoặc nhập một thành phố thay thế."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не вдалося знайти ваше місцезнаходження. Може допомогти вихід на вулицю або відхід від товстих стін — або введіть місто."
+          }
+        }
+      }
+    },
+    "firstlook_location_failed_no_answer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your location didn't answer. Check that location is on for RunWear, then try again — or enter a city instead."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu ubicación no respondió. Comprueba que la ubicación esté activada para RunWear y vuelve a intentarlo, o ingresa una ciudad."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sua localização não respondeu. Verifique se a localização está ativada para o RunWear e tente novamente — ou insira uma cidade."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Standort hat nicht geantwortet. Prüfe, ob der Standort für RunWear aktiviert ist, und versuche es erneut — oder gib stattdessen eine Stadt ein."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre position n'a pas répondu. Vérifiez que la localisation est activée pour RunWear, puis réessayez — ou saisissez plutôt une ville."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La tua posizione non ha risposto. Controlla che la localizzazione sia attiva per RunWear e riprova — oppure inserisci una città."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je locatie heeft niet geantwoord. Controleer of locatie voor RunWear is ingeschakeld en probeer het opnieuw — of voer in plaats daarvan een stad in."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現在地から応答がありませんでした。RunWearの位置情報がオンになっているか確認して、もう一度お試しください。または都市を入力してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "위치가 응답하지 않았습니다. RunWear의 위치가 켜져 있는지 확인한 후 다시 시도하세요. 또는 도시를 입력하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的位置没有回应。请检查 RunWear 的定位是否已开启，然后重试——或者改为输入城市。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的位置沒有回應。請檢查 RunWear 的定位是否已開啟，然後重試——或者改為輸入城市。"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يرد موقعك. تحقق من تشغيل الموقع لـ RunWear، ثم حاول مرة أخرى — أو أدخل مدينة بدلاً من ذلك."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "आपके स्थान ने जवाब नहीं दिया। जाँचें कि RunWear के लिए स्थान चालू है, फिर पुनः प्रयास करें — या इसके बजाय कोई शहर दर्ज करें।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lokasimu tidak merespons. Periksa apakah lokasi aktif untuk RunWear, lalu coba lagi — atau masukkan kota sebagai gantinya."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konumun yanıt vermedi. RunWear için konumun açık olduğunu kontrol et ve tekrar dene — ya da bunun yerine bir şehir gir."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Twoja lokalizacja nie odpowiedziała. Sprawdź, czy lokalizacja jest włączona dla RunWear, i spróbuj ponownie — albo wpisz miasto."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ваше местоположение не ответило. Проверьте, что геолокация включена для RunWear, и попробуйте снова — или введите город."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Din plats svarade inte. Kontrollera att plats är på för RunWear och försök igen — eller ange en stad istället."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ตำแหน่งของคุณไม่ตอบสนอง โปรดตรวจสอบว่าตำแหน่งเปิดอยู่สำหรับ RunWear แล้วลองอีกครั้ง — หรือป้อนเมืองแทน"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vị trí của bạn không phản hồi. Kiểm tra xem vị trí đã bật cho RunWear chưa rồi thử lại — hoặc nhập một thành phố thay thế."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ваше місцезнаходження не відповіло. Перевірте, що геолокація увімкнена для RunWear, і спробуйте ще раз — або введіть місто."
+          }
+        }
+      }
+    },
+    "firstlook_enter_city": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a city instead"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingresa una ciudad"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insira uma cidade"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stattdessen eine Stadt eingeben"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisir plutôt une ville"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inserisci una città"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voer in plaats daarvan een stad in"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "都市を入力する"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대신 도시 입력"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "改为输入城市"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "改為輸入城市"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أدخل مدينة بدلاً من ذلك"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "इसके बजाय शहर दर्ज करें"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masukkan kota sebagai gantinya"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bunun yerine şehir gir"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wpisz miasto"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ввести город"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ange en stad istället"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ป้อนเมืองแทน"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhập một thành phố thay thế"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ввести місто"
+          }
+        }
+      }
+    },
+    "firstlook_too_long": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taking too long? Enter a city instead"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Tarda demasiado? Ingresa una ciudad"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demorando demais? Insira uma cidade"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dauert es zu lange? Gib stattdessen eine Stadt ein"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cela prend trop de temps ? Saisissez plutôt une ville"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ci sta mettendo troppo? Inserisci una città"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duurt het te lang? Voer in plaats daarvan een stad in"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "時間がかかっていますか？都市を入力してください"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "너무 오래 걸리나요? 대신 도시를 입력하세요"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等太久了？改为输入城市"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等太久了？改為輸入城市"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يستغرق وقتًا طويلاً؟ أدخل مدينة بدلاً من ذلك"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "बहुत समय लग रहा है? इसके बजाय शहर दर्ज करें"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terlalu lama? Masukkan kota sebagai gantinya"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çok mu uzun sürüyor? Bunun yerine şehir gir"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trwa to zbyt długo? Wpisz miasto"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Слишком долго? Введите город"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tar det för lång tid? Ange en stad istället"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ใช้เวลานานเกินไป? ป้อนเมืองแทน"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quá lâu? Nhập một thành phố thay thế"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Надто довго? Введіть місто"
+          }
+        }
+      }
+    },
     "fit_option_mens": {
       "extractionState": "manual",
       "localizations": {

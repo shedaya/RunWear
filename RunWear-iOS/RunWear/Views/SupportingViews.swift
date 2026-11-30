@@ -4,6 +4,17 @@ import SwiftUI
 /// the two-zone shape (photo block, sheet with header lines and
 /// outfit rows) in the theme surfaces, never a spinner over blank.
 struct LoadingView: View {
+    /// RW-EMU-1: the honest status line for the step the chain
+    /// is actually in (locating → loading weather → making your
+    /// look). Nil keeps the settled first-recommendation line.
+    var statusText: String? = nil
+    /// RW-EMU-1: the skeleton's escape hatch — a visible
+    /// "Taking too long? Enter a city instead" affordance from
+    /// the start, so the user never has to wait for the app to
+    /// give up before routing around a failure. Nil hides it
+    /// (surfaces with no manual door of their own).
+    var onEnterCity: (() -> Void)? = nil
+
     var body: some View {
         ZStack {
             skeleton
@@ -13,11 +24,23 @@ struct LoadingView: View {
             // text, not as another placeholder bar.
             VStack {
                 Spacer()
-                Text(AppStrings.loadingFirstRecommendation)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundColor(AppTheme.inkSecondary)
-                    .padding(.bottom, 40)
+                if let statusText {
+                    Text(statusText)
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundColor(AppTheme.inkSecondary)
+                } else {
+                    Text(AppStrings.loadingFirstRecommendation)
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundColor(AppTheme.inkSecondary)
+                }
+                if let onEnterCity {
+                    Button(AppStrings.firstlookTooLong, action: onEnterCity)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(AppTheme.pinePayload)
+                        .padding(.top, 10)
+                }
             }
+            .padding(.bottom, 40)
         }
     }
 
@@ -180,6 +203,69 @@ struct LocationDeniedView: View {
         if let url = URL(string: UIApplication.openSettingsURLString) {
             UIApplication.shared.open(url)
         }
+    }
+}
+
+/// RW-EMU-1: the location-failure form — the rendering the
+/// published `locationError` always needed. One form for both
+/// surfaces (onboarding's first-look step and ContentView's GPS
+/// mode): an honest failure line driven by the failure bucket,
+/// Retry (re-issues ONE fix request through `ensureFix()`), and
+/// "Enter a city instead" (the manual-entry path).
+struct LocationFailureView: View {
+    let bucket: LocationFailureBucket
+    let onRetry: () -> Void
+    let onEnterCity: () -> Void
+
+    /// The bucket's honest line: "no fix available" points at
+    /// conditions; "no answer" points at location services.
+    var failureLine: String {
+        switch bucket {
+        case .noFixAvailable: return AppStrings.firstlookLocationFailedNoFix
+        case .noAnswer: return AppStrings.firstlookLocationFailedNoAnswer
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 24) {
+            Image(systemName: "location.slash.fill")
+                .font(.system(size: 60))
+                .foregroundColor(AppTheme.inkMuted)
+
+            Text(failureLine)
+                .font(.body)
+                .foregroundColor(AppTheme.inkSecondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 32)
+
+            Button(action: onRetry) {
+                HStack {
+                    Image(systemName: "arrow.clockwise")
+                    Text(AppStrings.supportTryAgain)
+                }
+                .font(.headline)
+                .foregroundColor(.white)
+                .frame(maxWidth: .infinity)
+                .padding()
+                .background(AppTheme.primaryColor)
+                .cornerRadius(12)
+            }
+            .padding(.horizontal, 32)
+
+            Button(action: onEnterCity) {
+                Text(AppStrings.firstlookEnterCity)
+                    .font(.headline)
+                    .foregroundColor(AppTheme.inkPrimary)
+                    .frame(maxWidth: .infinity)
+                    .padding()
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(AppTheme.cardStroke, lineWidth: 1)
+                    )
+            }
+            .padding(.horizontal, 32)
+        }
+        .padding()
     }
 }
 

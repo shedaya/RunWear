@@ -465,6 +465,14 @@ private struct FirstLookView: View {
     @State private var showLocationPicker = false
     @State private var showOptIn = false
     @State private var started = false
+    /// RW-EMU-1: the first-look deadline's state — when the
+    /// load started, whether the 30 s deadline has fired, and a
+    /// nonce that restarts the deadline task on a retry. The
+    /// outcome is recorded to FirstLookTelemetry exactly once.
+    @State private var firstLookStartedAt: Date?
+    @State private var deadlineExpired = false
+    @State private var deadlineNonce = 0
+    @State private var firstLookOutcomeRecorded = false
     /// RW-26 frame 34: the first-look moment — shown ONCE, at
     /// onboarding's natural end on the fork's success path.
     @State private var showFirstLookMoment = false
@@ -543,6 +551,37 @@ private struct FirstLookView: View {
         previewVM.weatherData != nil && previewVM.recommendation != nil
     }
 
+    /// RW-EMU-1: the step the first-look chain is actually in —
+    /// the loading status names THIS step, and the deadline
+    /// routes by it.
+    private var currentFirstLookStep: FirstLookStep {
+        FirstLookStep.resolve(
+            hasPlace: manualChoice || previewVM.restoredManualLocation != nil
+                || locationService.location != nil,
+            isWeatherLoading: previewVM.isLoading,
+            hasWeatherData: previewVM.weatherData != nil
+        )
+    }
+
+    /// RW-EMU-1: the failure form to present, if any — a
+    /// published location failure (in GPS mode) owns the form
+    /// the moment it lands; the 30 s deadline routes to the
+    /// outstanding step's form. First content cancels both.
+    private var presentedFirstLookFailure: FirstLookFailure? {
+        FirstLookFailure.resolve(
+            locationBucket: (previewVM.isUsingGPS && !manualChoice)
+                ? locationService.locationFailureBucket : nil,
+            deadlineExpired: deadlineExpired,
+            step: currentFirstLookStep,
+            hasContent: hasRecommendation
+        )
+    }
+
+    /// Seconds since the first-look load started, for telemetry.
+    private var firstLookElapsed: Double? {
+        firstLookStartedAt.map { Date().timeIntervalSince($0) }
+    }
+
     var body: some View {
         ZStack {
             // Dual-mode conversion: the first-look surface hosts
@@ -554,6 +593,8 @@ private struct FirstLookView: View {
 
             if showFirstLookMoment {
                 firstLookMomentView
+            } else if let failure = presentedFirstLookFailure {
+                firstLookFailureForm(failure)
             } else if hasRecommendation {
                 if MakeItMeAvailability.isEnabled {
                     MakeItMeForkView(
@@ -578,6 +619,52 @@ private struct FirstLookView: View {
         .onChange(of: locationService.location) { _, newLocation in
             guard previewVM.isUsingGPS, let location = newLocation else { return }
             Task { await previewVM.fetchWeather(for: location) }
+        }
+        // RW-EMU-1: CONSUME the published location error — the
+        // consumer the diagnosis found missing (§4, I4). The
+        // service publishes `locationFailureBucket` in the same
+        // write as `locationError`; on a bucket landing in GPS
+        // mode with no content yet, the step LEAVES the loading
+        // state (the preview's isLoading clears — it was cleared
+        // only by a successful fetch before) and the failure
+        // form renders via presentedFirstLookFailure.
+        .onChange(of: locationService.locationFailureBucket) { _, bucket in
+            guard let bucket, previewVM.isUsingGPS, !hasRecommendation else { return }
+            previewVM.isLoading = false
+            if !firstLookOutcomeRecorded {
+                firstLookOutcomeRecorded = true
+                FirstLookTelemetry.record(
+                    step: .locating, outcome: "location_failed",
+                    bucket: bucket, elapsedSeconds: firstLookElapsed)
+            }
+        }
+        // RW-EMU-1: first content cancels the deadline and is
+        // the telemetry success outcome (time-to-first-content).
+        .onChange(of: hasRecommendation) { _, arrived in
+            guard arrived, !firstLookOutcomeRecorded else { return }
+            firstLookOutcomeRecorded = true
+            FirstLookTelemetry.record(
+                step: currentFirstLookStep, outcome: "first_content",
+                elapsedSeconds: firstLookElapsed)
+        }
+        // RW-EMU-1: the 30 s first-look deadline. Whichever step
+        // is outstanding when it fires, the failure form for
+        // that step replaces the loading surface
+        // (presentedFirstLookFailure). A retry restarts it via
+        // deadlineNonce.
+        .task(id: deadlineNonce) {
+            try? await Task.sleep(
+                nanoseconds: UInt64(FirstLookDeadline.seconds * 1_000_000_000))
+            guard !Task.isCancelled, !hasRecommendation,
+                  presentedFirstLookFailure == nil else { return }
+            deadlineExpired = true
+            if !firstLookOutcomeRecorded {
+                firstLookOutcomeRecorded = true
+                FirstLookTelemetry.record(
+                    step: currentFirstLookStep, outcome: "deadline_expired",
+                    bucket: currentFirstLookStep == .locating ? .noAnswer : nil,
+                    elapsedSeconds: firstLookElapsed)
+            }
         }
         .sheet(isPresented: $showLocationPicker) {
             LocationPickerSheet(
@@ -1022,12 +1109,49 @@ private struct FirstLookView: View {
         previewVM.recommendation?.allItems.map(\.name).joined(separator: AppStrings.wirSubtitleJoin) ?? ""
     }
 
+    /// RW-EMU-1: the first-look failure form for the resolved
+    /// failure — the location form (honest bucket line, Retry
+    /// re-issuing ONE fix through the single request owner,
+    /// "Enter a city instead" routing to the manual-entry path
+    /// behind the location fork), or the existing weather error
+    /// view with retry when weather is the outstanding step.
+    @ViewBuilder private func firstLookFailureForm(_ failure: FirstLookFailure) -> some View {
+        switch failure {
+        case .location(let bucket):
+            LocationFailureView(
+                bucket: bucket,
+                onRetry: {
+                    deadlineExpired = false
+                    firstLookStartedAt = Date()
+                    deadlineNonce += 1
+                    locationService.ensureFix()
+                },
+                onEnterCity: { showLocationPicker = true }
+            )
+        case .weather:
+            ErrorView(message: previewVM.errorMessage ?? AppStrings.vmWeatherUnreachable) {
+                deadlineExpired = false
+                firstLookStartedAt = Date()
+                deadlineNonce += 1
+                if let location = locationService.location, previewVM.isUsingGPS {
+                    Task { await previewVM.fetchWeather(for: location) }
+                } else {
+                    started = false
+                    start()
+                }
+            }
+        }
+    }
+
     /// Routes the first load by the choice made on the preferences
     /// screen: a restored/manual city fetches directly, a manual
     /// choice opens the picker, GPS waits for (or uses) the fix.
     private func start() {
         guard !started else { return }
         started = true
+        // RW-EMU-1: the first-look deadline and the telemetry
+        // clock both start with the load.
+        if firstLookStartedAt == nil { firstLookStartedAt = Date() }
         // "Make It Me" OFF (see MakeItMeAvailability): the preview
         // view model is never wired to the personal store either.
         if MakeItMeAvailability.isEnabled {
@@ -1039,7 +1163,10 @@ private struct FirstLookView: View {
             showLocationPicker = true
         } else if locationService.authorizationStatus == .authorizedWhenInUse ||
                   locationService.authorizationStatus == .authorizedAlways {
-            locationService.requestLocation()
+            // RW-EMU-1: through the single coalescing owner —
+            // the authorization callback may already have a
+            // request in flight, and this call must not race it.
+            locationService.ensureFix()
         }
         // notDetermined: the loading state below carries the
         // permission ask inline.
@@ -1116,11 +1243,22 @@ private struct FirstLookView: View {
             } else {
                 ProgressView()
                     .tint(AppTheme.inkPrimary)
-                // DEVIATION-COPY (no deck entry): the wait line for
-                // the first recommendation load.
-                Text(AppStrings.loadingFirstRecommendation)
+                // RW-EMU-1: honest status copy — the line names
+                // the step the chain is actually in (locating →
+                // loading weather → making your look), never a
+                // stale present-tense claim after a step ended.
+                Text(currentFirstLookStep.statusText)
                     .font(.appSecondary)
                     .foregroundColor(AppTheme.inkSecondary)
+                // RW-EMU-1: the skeleton's escape hatch, visible
+                // from the start — the user never has to wait
+                // for the app to give up before routing around
+                // a failure.
+                Button(AppStrings.firstlookTooLong) {
+                    showLocationPicker = true
+                }
+                .font(.appButtonLabel)
+                .foregroundColor(AppTheme.pinePayload)
             }
             Spacer()
         }
