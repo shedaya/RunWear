@@ -41,11 +41,12 @@ import javax.inject.Singleton
  * for Premium, RW-137 DESIGN §6), so the client obtains an anonymous
  * Supabase Auth session and persists it in the app's DataStore. The
  * anonymous user is a real auth.users row: RLS owner policies apply
- * unchanged. A Premium restore can re-key a prior identity's data
- * into the restored session's uid — server-side, on RevenueCat proof
- * only (see [reconcileEntitlement] / [requestIdentityAdoption]); the
- * client never claims an identity, it only passes the server's own
- * reported source back as a lookup hint.
+ * unchanged. A Premium restore reaches a prior identity's data by
+ * server-side resolution: the personal bank is keyed to the
+ * subscription, and [reconcileEntitlement] reports the bank the
+ * server resolved for this caller — the client never claims an
+ * identity and makes no re-keying call (the RW-179c client-side
+ * adoption step was retired by Sol's decision, Dec 1, 2026).
  *
  * Anonymous sign-ins are ENABLED on the project (verified 2026-10-31:
  * Sol's device runs a live anonymous session on this path). If a
@@ -395,30 +396,29 @@ open class PersonalHeroService @Inject constructor(
      * client's own startPersonalFill call with forecast cells
      * (Defect 1). Silent and idempotent by design (the function
      * writes only on a real transition). The outcome reports
-     * whether the call completed and any adoptable prior identity
-     * it named; the caller requests the adoption when one is
-     * named and re-reads the profile afterwards to mirror any
-     * change.
+     * whether the call completed and the bank the server resolved
+     * for this caller; the caller records the bank outcome and
+     * re-reads the profile afterwards to mirror any change.
      */
     /**
-     * RW-137 (DESIGN §4.4 trigger 2) + RW-179c: the reconcile's
-     * outcome — whether the call completed, and the prior identity
-     * the response names as adoptable (`adoption_available`), when
-     * RevenueCat proof links this entitled identity to a previous
-     * uid. [completed] is the pre-RW-137 Boolean contract (the call
-     * completed and the caller should re-read the profile).
-     * [adoptionAvailable] is that server-reported source uid —
-     * null when the response carries no adoption hint (including
-     * every pre-RW-137 server payload: the field is additive and
-     * absent means "no adoption", never an error). (Before RW-179c
-     * the Android reconcile returned only a Boolean and discarded
-     * the body — the adoption the response offered was never
-     * requested, and a restored subscription's bank stayed keyed
-     * to the previous install's uid.)
+     * RW-137 (2026-11-25, subscription-as-identity — Sol's ruling,
+     * Nov 7, 2026): the reconcile's outcome — whether the call
+     * completed, and the personal bank the server resolved for the
+     * caller's SUBSCRIPTION (`bank`), never for the device uid.
+     * The bank is keyed server-side to the subscription, so a
+     * restored subscription's looks and reference photos reach a
+     * fresh install's uid by resolution, with no client-side
+     * re-keying step. Additive and optional by contract: an absent
+     * or null `bank` (a pre-RW-137 response, or a resolution
+     * outage server-side) means "no bank resolved" — [bankState]
+     * is null and the counts are 0, never an error.
      */
     data class ReconcileOutcome(
         val completed: Boolean,
-        val adoptionAvailable: String? = null
+        val bankState: String? = null,
+        val bankLooks: Int = 0,
+        val bankRefs: Int = 0,
+        val bankCollision: Boolean = false
     )
 
     open suspend fun reconcileEntitlement(): ReconcileOutcome {
@@ -430,35 +430,16 @@ open class PersonalHeroService @Inject constructor(
         )
         val body = (result as? FunctionResult.Ok)?.body
             ?: return ReconcileOutcome(completed = false)
+        // `bank` is a JSON object or an explicit null; only an
+        // object carries an outcome (a JsonNull is not a JsonObject).
+        val bank = body["bank"] as? JsonObject
         return ReconcileOutcome(
             completed = true,
-            adoptionAvailable = parseAdoptionAvailable(body)
+            bankState = bank?.get("state")?.jsonPrimitive?.contentOrNull,
+            bankLooks = bank?.get("looks")?.jsonPrimitive?.intOrNull ?: 0,
+            bankRefs = bank?.get("refs")?.jsonPrimitive?.intOrNull ?: 0,
+            bankCollision = bank?.get("collision")?.jsonPrimitive?.booleanOrNull ?: false
         )
-    }
-
-    /**
-     * RW-137 (DESIGN §4.4 trigger 2) + RW-179c: ask the server
-     * to execute the adoption the reconcile response reported —
-     * re-keying the hinted source identity's personal layer into
-     * the caller's. [sourceUserId] is a LOOKUP HINT only —
-     * request-identity-adoption re-verifies the RevenueCat proof
-     * server-side before re-keying anything (the client's hint is
-     * never trusted), so a stale or wrong hint degrades to a
-     * silent no-op server-side. Every failure here is likewise a
-     * silent no-op for the caller: adoption is a standing Premium
-     * property, never a user-facing flow, and there is no error
-     * state to render. True only when the endpoint confirmed the
-     * adoption executed. The source uid travels as
-     * `source_user_id` — the deployed function's field name (the
-     * wire contract; see the iOS
-     * PersonalHeroRequests.identityAdoptionBody mirror).
-     */
-    open suspend fun requestIdentityAdoption(sourceUserId: String): Boolean {
-        // GEN-5 Item 4a discipline, same as reconcile: name this
-        // client's platform — the endpoint's RevenueCat lookup
-        // defaults to the iOS storefront view when it is absent.
-        val body = """{"source_user_id":"$sourceUserId","platform":"android"}"""
-        return callFunction("request-identity-adoption", body) is FunctionResult.Ok
     }
 
     data class DeleteOutcome(val storageRemoved: Int, val totalRowsRemoved: Int)
@@ -831,25 +812,6 @@ internal fun deriveBankCoverage(
         // PersonalHeroRepository) so the window is one read long.
         PersonalHeroService.BankCoverage(ready = 0, total = 0, failed = 0)
     }
-
-/**
- * RW-137 (DESIGN §4.4 trigger 2): the reconcile response's
- * adoption hint — `adoption_available` as a nullable string field
- * (additive: absent, null, non-string, or blank all mean "no
- * adoption reported"). Pure, so the client half of the reconcile
- * contract is unit-pinned without a network. Whether the hint is
- * acted on is [IdentityAdoptionPolicy]'s decision; whether it is
- * TRUE is the server's — request-identity-adoption re-verifies
- * against RevenueCat before re-keying anything.
- */
-internal fun parseAdoptionAvailable(body: JsonObject): String? {
-    // Only a STRING primitive is a uid hint — a numeric/boolean
-    // value must not coerce into one (contentOrNull would happily
-    // stringify it).
-    val primitive = body["adoption_available"]?.jsonPrimitive
-    if (primitive == null || !primitive.isString) return null
-    return primitive.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
-}
 
 /**
  * GEN-5 (RW-28 Addendum 8, Defect 1): the start-personal-fill

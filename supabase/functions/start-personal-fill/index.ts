@@ -43,7 +43,7 @@
 // Non-entitled users are refused — the fill is a subscriber benefit.
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2"
 
 // RW-151: caller-named cell validation — the same vocabulary and
 // rules request-personal-generation applies to its request action,
@@ -252,6 +252,23 @@ function jsonResponse(body: unknown, status = 200): Response {
   })
 }
 
+// RW-137 subscription-as-identity: the uid whose rows hold the
+// caller's bank, maintained on personal_profiles.bank_user_id by
+// reconcile-personal-entitlement. Falls back to the caller. The
+// entitlement gate below reads the TARGET user's own profile; the
+// fill's data (gender, epoch, references, jobs) keys on the bank.
+async function resolveBankUserId(
+  sb: SupabaseClient<any, any, any>, userId: string,
+): Promise<string> {
+  const { data } = await sb
+    .from('personal_profiles')
+    .select('bank_user_id')
+    .eq('user_id', userId)
+    .maybeSingle()
+  const bank = (data as { bank_user_id?: string | null } | null)?.bank_user_id
+  return typeof bank === 'string' && bank !== '' ? bank : userId
+}
+
 serve(async (req) => {
   try {
     if (req.method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405)
@@ -289,13 +306,22 @@ serve(async (req) => {
       userId = data.user.id
     }
 
+    // RW-137: key the fill on the bank; gate on the target user.
+    const targetUserId = userId
+    userId = await resolveBankUserId(sb, userId)
+    const { data: targetProfile } = await sb
+      .from('personal_profiles')
+      .select('entitled')
+      .eq('user_id', targetUserId)
+      .maybeSingle()
+
     const { data: profile } = await sb
       .from('personal_profiles')
       .select('*')
       .eq('user_id', userId)
       .maybeSingle()
     if (!profile) return jsonResponse({ error: 'No personalization profile for this user' }, 404)
-    if (profile.entitled !== true) {
+    if (targetProfile?.entitled !== true) {
       return jsonResponse({ error: 'not_entitled', message: 'The initial fill is a subscriber benefit.' }, 403)
     }
 
@@ -425,31 +451,51 @@ serve(async (req) => {
       }
     }
 
-    // Sequential single-row inserts, in forecast order: the worker
-    // claims by (priority, requested_at) and a multi-row insert
-    // stamps one transaction timestamp on every row, which would
-    // scramble the forecast order.
-    let enqueued = 0
-    let enqueuedCurrentCell = false
+    // RW-179b (ported from the deployed fix, 2026-11-25; adapted to
+    // RW-137 bank keying, 2026-12-01): enqueue through the atomic
+    // dedupe RPC (enqueue_personal_look_jobs). The haveHero/haveJob
+    // pre-filter stays (it keeps this cheap), but the RPC is the
+    // guarantee: it re-checks under a per-account advisory lock and
+    // stamps requested_at in array order, so two fills racing each
+    // other — the 2026-11-25 incident produced 96 jobs for ~52
+    // cells, most cells holding two active duplicates ~20 ms apart
+    // — can no longer both insert the same cell. (The RPC's
+    // per-position requested_at stamps supersede the old
+    // sequential-single-row-insert discipline, which existed only
+    // to keep forecast order in requested_at: the worker claims by
+    // (priority, requested_at) and a plain multi-row insert would
+    // stamp one transaction timestamp on every row.) RW-137: userId
+    // here is the resolved BANK uid (rebound above; the caller is
+    // only the entitlement-gate target), so the RPC's p_user_id and
+    // every row key on the bank, exactly as the pre-port inserts did.
+    const rowsToInsert: Record<string, unknown>[] = []
+    let headWanted = false
     for (let idx = 0; idx < wanted.length; idx++) {
       const c = wanted[idx]
       const combinationId = c.combination_id
       if (haveHero.has(combinationId) || haveJob.has(combinationId)) continue
       const { core: _core, ...cell } = c
       const isCurrentCell = idx === 0
-      const { error: insertError } = await sb
-        .from('personal_generation_jobs')
-        .insert({
-          ...cell,
-          user_id: userId,
-          kind: 'subscriber_fill',
-          priority: isCurrentCell ? PRIORITY_CURRENT_CELL : PRIORITY_FORECAST,
-          epoch,
-          status: 'QUEUED'
-        })
-      if (insertError) throw insertError
-      enqueued++
-      if (isCurrentCell) enqueuedCurrentCell = true
+      if (isCurrentCell) headWanted = true
+      rowsToInsert.push({
+        ...cell,
+        kind: 'subscriber_fill',
+        priority: isCurrentCell ? PRIORITY_CURRENT_CELL : PRIORITY_FORECAST,
+        epoch
+      })
+    }
+    let enqueued = 0
+    let enqueuedCurrentCell = false
+    if (rowsToInsert.length > 0) {
+      const { data: enqueueResult, error: enqueueError } = await sb.rpc(
+        'enqueue_personal_look_jobs', { p_user_id: userId, p_jobs: rowsToInsert })
+      if (enqueueError) throw enqueueError
+      enqueued = (enqueueResult?.inserted as number | undefined) ?? 0
+      const skippedCells = new Set(
+        ((enqueueResult?.skipped ?? []) as { combination_id: string }[])
+          .map(s => s.combination_id))
+      enqueuedCurrentCell = headWanted &&
+        !skippedCells.has(wanted[0].combination_id as string)
     }
 
     if (enqueued > 0 || currentCellPromoted) {

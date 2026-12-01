@@ -65,6 +65,25 @@ class PersonalHeroRepository @Inject constructor(
     val state: StateFlow<PersonalState> = _state.asStateFlow()
 
     /**
+     * RW-137 (2026-11-25): the bank outcome of the most recent
+     * completed entitlement reconcile — the personal bank the
+     * server resolved for the caller's SUBSCRIPTION (see
+     * [PersonalHeroService.ReconcileOutcome]). Null until a
+     * reconcile completes. The Restore Purchases message and the
+     * reference-photo truth ([hasServerReferences]) read it; a
+     * background sync records it silently and surfaces nothing.
+     */
+    data class BankOutcomeUi(
+        val state: String?,
+        val looks: Int,
+        val refs: Int,
+        val collision: Boolean
+    )
+
+    private val _lastBankOutcome = MutableStateFlow<BankOutcomeUi?>(null)
+    val lastBankOutcome: StateFlow<BankOutcomeUi?> = _lastBankOutcome.asStateFlow()
+
+    /**
      * GEN-5 (RW-28 Addendum 8, second follow-up): the selfie
      * epoch — bumped whenever the registered reference-photo set
      * CHANGES (a replacement set, not the first upload and not a
@@ -94,22 +113,14 @@ class PersonalHeroRepository @Inject constructor(
      *  2. invoke reconcile-personal-entitlement — the server verifies
      *     the caller's state against RevenueCat and flips the
      *     `entitled` flag (kicking the matrix fill on a grant) without
-     *     trusting anything the client claims;
-     *  3. RW-137 (DESIGN §4.4 trigger 2) + RW-179c: if the reconcile
-     *     response reports `adoption_available` — RevenueCat proof
-     *     links this restored, entitled identity to a prior uid —
-     *     request its adoption (request-identity-adoption
-     *     re-verifies the proof server-side; the reported uid is a
-     *     lookup hint only, and a stale/wrong hint degrades to a
-     *     silent no-op) so a restored subscription's bank follows
-     *     the account to this uid. Adoption is AUTOMATIC: a
-     *     standing Premium property of the restored subscription,
-     *     no opt-in, no new user-facing flow — the refreshed
-     *     profile + bank below ARE the restored state, rendered by
-     *     the existing surfaces;
-     *  4. if the reconcile call completed, re-read the profile so
-     *     the local mirror reflects any transition (and any
-     *     adoption).
+     *     trusting anything the client claims, and resolves the
+     *     caller's personal bank from the SUBSCRIPTION (RW-137,
+     *     2026-11-25) — resolution replaces the retired client-side
+     *     re-keying step, so a restored subscription's bank reaches
+     *     this uid with no further call;
+     *  3. if the reconcile call completed, record its bank outcome
+     *     ([lastBankOutcome]) and re-read the profile so the local
+     *     mirror reflects any transition.
      * Silent and idempotent: no session, a failed link, or a failed
      * reconcile leaves local state exactly as it was.
      */
@@ -118,33 +129,38 @@ class PersonalHeroRepository @Inject constructor(
         val uid = service.currentUserId() ?: return
         runCatching { billing.logIn(uid) }
         val outcome = service.reconcileEntitlement()
-        if (!outcome.completed) return
-        // RW-137 (DESIGN §4.4) + RW-179c (2026-11-25): the same
-        // reconcile carries the adoption check — when it names a
-        // RevenueCat-proven prior identity, request the adoption
-        // so the restored subscription's bank re-keys onto THIS
-        // uid before the profile read renders it. This is the
-        // step whose absence stranded Sol's bank on his previous
-        // install uid after the Nov 25 reset: the entitlement
-        // reconciled, the looks did not follow. Adoption is
-        // automatic (a standing Premium property — no opt-in),
-        // the endpoint re-verifies the proof server-side, and an
-        // unprovable hint is a silent no-op; the iOS store's
-        // reconcileWithAdoption is the mirror. Sync points:
-        // bootstrap, entitlement change, purchase, Restore
-        // Purchases — all of them run through this method.
-        val source = IdentityAdoptionPolicy.sourceToAdopt(
-            outcome.adoptionAvailable, uid
-        )
-        if (source != null) {
-            // The result is deliberately not surfaced: a confirmed
-            // adoption and a server-side no-op both end at the same
-            // refresh, which renders whatever identity state the
-            // server now holds for this uid.
-            runCatching { service.requestIdentityAdoption(source) }
+        if (outcome.completed) {
+            // RW-137 (2026-11-25): the reconcile resolved the
+            // caller's bank from the SUBSCRIPTION server-side —
+            // resolution replaced the retired client-side re-keying
+            // step, so there is no second call to make here: record
+            // the bank outcome (the Restore Purchases message and
+            // [hasServerReferences] read it) and re-read the
+            // profile so the local mirror reflects any transition.
+            // Sync points: bootstrap, entitlement change, purchase,
+            // Restore Purchases — all of them run through this
+            // method.
+            _lastBankOutcome.value = BankOutcomeUi(
+                state = outcome.bankState,
+                looks = outcome.bankLooks,
+                refs = outcome.bankRefs,
+                collision = outcome.bankCollision
+            )
+            refreshFromServer()
         }
-        refreshFromServer()
     }
+
+    /**
+     * True when reference photos exist server-side for this user:
+     * the caller's own registered rows (the profile mirror's
+     * reference count), OR the resolved subscription bank's rows
+     * ([BankOutcomePolicy.hasBankReferences]) — a restored user
+     * whose photos live in the bank under a prior uid must not be
+     * prompted to re-upload them.
+     */
+    fun hasServerReferences(): Boolean =
+        _state.value.referenceCount > 0 ||
+            BankOutcomePolicy.hasBankReferences(_lastBankOutcome.value?.refs ?: 0)
 
     /** Re-read the profile + reference count from the server. */
     suspend fun refreshFromServer() {
@@ -640,6 +656,7 @@ class PersonalHeroRepository @Inject constructor(
         lastReferencePaths = null
         engagementEnsured.clear()
         service.clearSession()
+        _lastBankOutcome.value = null
         _state.value = PersonalState(forkDecided = _state.value.forkDecided, synced = true)
     }
 

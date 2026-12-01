@@ -5,8 +5,6 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.core.app.ApplicationProvider
 import com.runwear.shared.data.repository.PreferencesRepository
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -21,14 +19,17 @@ private typealias ReconcileOutcome = PersonalHeroService.ReconcileOutcome
 
 /**
  * RW-137 Android client (Nov 10, 2026; DESIGN.md §4.4/§4.8/§4.9,
- * §7 S4 + S4b + S4c client half):
+ * §7 S4 + S4b + S4c client half; the S4 half was superseded on
+ * Nov 25, 2026 by the subscription-as-identity design — Sol's
+ * ruling, Nov 7, 2026 — and the client adoption path was retired
+ * by Sol's decision, Dec 1, 2026):
  *
  *  - S4: after reconcile (the bootstrap / restore / entitlement-
- *    change sync), a server-reported `adoption_available` source is
- *    passed to request-identity-adoption and the profile + bank
- *    refresh renders the restored state. Adoption is AUTOMATIC —
- *    no opt-in, no new flow — and a hint naming the caller's own
- *    uid, or no hint, is a no-op.
+ *    change sync), the bank outcome the server resolved for the
+ *    caller's SUBSCRIPTION is recorded (lastBankOutcome) and the
+ *    profile refresh renders the restored state. Resolution is
+ *    server-side — the bank is keyed to the subscription, so there
+ *    is no client re-keying call anymore.
  *  - S4b: both manifests wire dataExtractionRules +
  *    fullBackupContent resources that exclude the
  *    runwear_preferences session DataStore from cloud backup AND
@@ -42,43 +43,6 @@ private typealias ReconcileOutcome = PersonalHeroService.ReconcileOutcome
 @Config(sdk = [35])
 class Rw137AndroidTest {
 
-    // ── S4: the reconcile contract (pure) ──────────────────────────
-
-    @Test
-    fun `adoption_available parses as a nullable string - absent means no adoption`() {
-        assertEquals(
-            "source-uid",
-            parseAdoptionAvailable(
-                JsonObject(mapOf("adoption_available" to JsonPrimitive("source-uid")))
-            )
-        )
-        // Pre-RW-137 payloads carry no field at all.
-        assertNull(parseAdoptionAvailable(JsonObject(emptyMap())))
-        assertNull(
-            parseAdoptionAvailable(
-                JsonObject(mapOf("adoption_available" to JsonPrimitive("")))
-            )
-        )
-        // A non-string hint is not a uid; never acted on.
-        assertNull(
-            parseAdoptionAvailable(
-                JsonObject(mapOf("adoption_available" to JsonPrimitive(42)))
-            )
-        )
-    }
-
-    @Test
-    fun `adoption policy acts only on a source different from the caller`() {
-        assertEquals(
-            "source-uid",
-            IdentityAdoptionPolicy.sourceToAdopt("source-uid", "dest-uid")
-        )
-        // The data already lives under the caller's uid.
-        assertNull(IdentityAdoptionPolicy.sourceToAdopt("dest-uid", "dest-uid"))
-        assertNull(IdentityAdoptionPolicy.sourceToAdopt(null, "dest-uid"))
-        assertNull(IdentityAdoptionPolicy.sourceToAdopt("  ", "dest-uid"))
-    }
-
     // ── Fakes ──────────────────────────────────────────────────────
 
     private class FakeService(prefs: PreferencesRepository) :
@@ -87,18 +51,12 @@ class Rw137AndroidTest {
         var reconcileOutcome = ReconcileOutcome(completed = true)
         var deleteOutcome: DataDeleteOutcome? =
             DataDeleteOutcome(storageRemoved = 0, totalRowsRemoved = 0, accountDeleted = true)
-        val adoptionRequests = mutableListOf<String>()
 
         override suspend fun ensureSession(): Boolean = true
         override suspend fun currentUserId(): String? =
             fakeUid ?: super.currentUserId()
 
         override suspend fun reconcileEntitlement(): ReconcileOutcome = reconcileOutcome
-
-        override suspend fun requestIdentityAdoption(sourceUserId: String): Boolean {
-            adoptionRequests += sourceUserId
-            return true
-        }
 
         override suspend fun fetchProfile(): ProfileSnapshot = ProfileSnapshot(
             personalizationOn = false, freeGenerationsUsed = 0,
@@ -121,64 +79,39 @@ class Rw137AndroidTest {
     // ── S4: the sync hook ──────────────────────────────────────────
 
     @Test
-    fun `sync adopts a reported source then refreshes the restored state`() = runBlocking {
+    fun `sync records the resolved bank outcome then refreshes the restored state`() = runBlocking {
         val (_, service, repository) = fixture()
         service.fakeUid = "dest-uid"
         service.reconcileOutcome = ReconcileOutcome(
-            completed = true, adoptionAvailable = "source-uid"
+            completed = true, bankState = "restored", bankLooks = 3, bankRefs = 2
         )
         repository.syncBillingIdentity()
-        assertEquals(listOf("source-uid"), service.adoptionRequests)
-        // The refresh after adoption is what renders the restored
-        // state on the existing surfaces.
+        // The outcome the server resolved for the subscription is
+        // recorded verbatim — the Restore Purchases message and the
+        // reference-photo truth read it.
+        val outcome = repository.lastBankOutcome.value
+        assertEquals("restored", outcome?.state)
+        assertEquals(3, outcome?.looks)
+        assertEquals(2, outcome?.refs)
+        assertFalse(outcome?.collision ?: true)
+        // The refresh after the reconcile is what renders the
+        // restored state on the existing surfaces.
         assertTrue(repository.state.value.synced)
         assertTrue(repository.state.value.entitled)
+        // The resolved bank's reference photos count as server
+        // references — a restored user is not prompted to
+        // re-upload them.
+        assertTrue(repository.hasServerReferences())
     }
 
     @Test
-    fun `sync without an adoption hint never calls the adoption endpoint`() = runBlocking {
+    fun `an incomplete reconcile records no bank outcome and does not refresh`() = runBlocking {
         val (_, service, repository) = fixture()
         service.fakeUid = "dest-uid"
-        service.reconcileOutcome = ReconcileOutcome(completed = true)
+        service.reconcileOutcome = ReconcileOutcome(completed = false)
         repository.syncBillingIdentity()
-        assertTrue(service.adoptionRequests.isEmpty())
-        assertTrue(repository.state.value.synced)
-    }
-
-    @Test
-    fun `sync with a self-naming hint is a no-op adoption-wise`() = runBlocking {
-        val (_, service, repository) = fixture()
-        service.fakeUid = "dest-uid"
-        service.reconcileOutcome = ReconcileOutcome(
-            completed = true, adoptionAvailable = "dest-uid"
-        )
-        repository.syncBillingIdentity()
-        assertTrue(service.adoptionRequests.isEmpty())
-    }
-
-    @Test
-    fun `a failed adoption request still refreshes - silent no-op, never an error state`() = runBlocking {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val prefs = PreferencesRepository(context)
-        val service = object : PersonalHeroService(prefs) {
-            override suspend fun ensureSession(): Boolean = true
-            override suspend fun currentUserId(): String = "dest-uid"
-            override suspend fun reconcileEntitlement(): ReconcileOutcome =
-                ReconcileOutcome(completed = true, adoptionAvailable = "source-uid")
-
-            override suspend fun requestIdentityAdoption(sourceUserId: String): Boolean =
-                throw RuntimeException("endpoint unavailable")
-
-            override suspend fun fetchProfile(): ProfileSnapshot = ProfileSnapshot(
-                personalizationOn = false, freeGenerationsUsed = 0,
-                entitled = true, gender = "UNISEX"
-            )
-
-            override suspend fun fetchReferencePaths(): List<String> = emptyList()
-        }
-        val repository = PersonalHeroRepository(service, prefs, BillingManager(context))
-        repository.syncBillingIdentity() // must not throw
-        assertTrue(repository.state.value.synced)
+        assertNull(repository.lastBankOutcome.value)
+        assertFalse(repository.state.value.synced)
     }
 
     // ── S4c: deletion closure (client half) ────────────────────────
@@ -201,6 +134,13 @@ class Rw137AndroidTest {
             fillableIds = setOf("CELL_A")
         )
         assertEquals("deleted-uid", service.currentUserId())
+        // A recorded bank outcome belongs to the deleted identity
+        // too — it must not survive into the next session.
+        service.reconcileOutcome = ReconcileOutcome(
+            completed = true, bankState = "own", bankLooks = 1, bankRefs = 1
+        )
+        repository.syncBillingIdentity()
+        assertEquals("own", repository.lastBankOutcome.value?.state)
 
         assertTrue(repository.deleteAllData())
 
@@ -219,6 +159,7 @@ class Rw137AndroidTest {
         // In-memory identity state is reset.
         assertFalse(repository.state.value.entitled)
         assertFalse(repository.state.value.personalizationOn)
+        assertNull(repository.lastBankOutcome.value)
         // With no stored session, the bootstrap decision is the
         // fresh-mint branch: the next session is a genuinely new
         // anonymous uid.
