@@ -316,22 +316,48 @@ serve(async (req) => {
             (jobs[0]?.outfit_items as string[] | undefined)
           if (outfitItems && outfitItems.length > 0) {
             const parts = combinationId.split('_')
-            const { error: enqueueError } = await sb
-              .from('personal_generation_jobs')
-              .insert({
-                user_id: userId,
-                combination_id: combinationId,
-                gender: parts[0], weather: parts[1],
-                temp_bracket: parts[2], time_of_day: parts[3],
-                outfit_signature: parts[4],
-                outfit_items: outfitItems,
-                kind: 'regeneration',
-                priority: 20,
-                status: 'QUEUED'
+            // RW-179b (fresh port, 2026-12-01, against deployed v19
+            // as the reference): enqueue through the atomic dedupe
+            // RPC (enqueue_personal_look_jobs). This function's
+            // serving architecture has no convergence ladder — the
+            // deployed v19 site the fix wired — so this lazy
+            // regeneration is its one look-job enqueue, and it takes
+            // the same treatment: the cycle-state guards above stay
+            // (pending + no cycle job at all), and the RPC re-checks
+            // under a per-account advisory lock, so a serve racing
+            // another enqueue for this cell cannot create a second
+            // active job. A skip means a racing caller won; the
+            // regeneration is in flight either way. The epoch
+            // stamping follows deployed v19's own treatment of this
+            // path: the bank profile's current photo_epoch, fetched
+            // here (userId is the RW-137 resolved BANK uid). The
+            // replenishment hook below stays a direct insert — the
+            // RPC excludes replenishment by design, and deployed
+            // v19 leaves its replenishment insert direct too.
+            const { data: epochProfile } = await sb
+              .from('personal_profiles')
+              .select('photo_epoch')
+              .eq('user_id', userId)
+              .maybeSingle()
+            const { data: enqueueResult, error: enqueueError } = await sb.rpc(
+              'enqueue_personal_look_jobs', {
+                p_user_id: userId,
+                p_jobs: [{
+                  combination_id: combinationId,
+                  gender: parts[0], weather: parts[1],
+                  temp_bracket: parts[2], time_of_day: parts[3],
+                  outfit_signature: parts[4],
+                  outfit_items: outfitItems,
+                  kind: 'regeneration',
+                  priority: 20,
+                  epoch: (epochProfile?.photo_epoch as number | undefined) ?? 0
+                }]
               })
             if (!enqueueError) {
               regenerationQueued = 1
-              kickWorker()
+              if (((enqueueResult?.inserted as number | undefined) ?? 0) > 0) {
+                kickWorker()
+              }
             } else {
               console.error('[get-personal-hero] regeneration enqueue failed:', enqueueError)
             }
