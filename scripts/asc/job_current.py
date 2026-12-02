@@ -1,21 +1,16 @@
-"""PHASE 0 (READ-ONLY probe) for the Dec 2, 2026 ASC submissions.
-
-RunWear iOS 1.4 (app 6827973343): does a 1.4 version exist? state?
-build 37 (cbd5b2cb-c9f4-4aaf-87ce-563a71c8f8d2) state? If 1.4 exists:
-localizations + What's New + attached build. Open review submissions?
-
-AccliMate iOS 1.2 (app 6828337210): find build "28" (id, processing
-state, uploaded date). Does a 1.2 version exist? If so: localizations
-+ attached build. Open review submissions?
-
-GET requests only. Prints JSON to stdout.
+"""PHASE 1 (RunWear prep): create App Store version 1.4 if missing,
+attach build 37, set What's New on EVERY localization, read back.
+Does NOT submit anything.
 """
-import json, sys, time, urllib.request, urllib.error
+import json, sys, urllib.request, urllib.error
 from asc_common import token, BASE
 
-RW = "6827973343"
-AC = "6828337210"
+APP = "6827973343"
 BUILD37 = "cbd5b2cb-c9f4-4aaf-87ce-563a71c8f8d2"
+WHATSNEW = ("Premium keeps your looks. New phone or reinstall \u2014 restore "
+            "your purchase and they're back. Plus restore improvements "
+            "and bug fixes.")
+log = {}
 
 def raw(method, path, body=None):
     url = path if path.startswith("http") else BASE + path
@@ -36,80 +31,98 @@ def raw(method, path, body=None):
             parsed = {"raw": rawb[:600].decode("utf-8", "replace")}
         return e.code, parsed
 
-def versions(app):
-    st, r = raw("GET", f"/v1/apps/{app}/appStoreVersions?limit=30")
-    out = []
+def find_version(vs):
+    st, r = raw("GET", f"/v1/apps/{APP}/appStoreVersions?limit=30")
     for v in r.get("data", []):
-        a = v.get("attributes", {})
-        out.append({"id": v["id"], "versionString": a.get("versionString"),
-                    "appStoreState": a.get("appStoreState"),
-                    "platform": a.get("platform")})
-    return st, out
+        if v.get("attributes", {}).get("versionString") == vs:
+            return v["id"]
+    return None
 
-def version_detail(vid):
-    d = {}
-    st, r = raw("GET", f"/v1/appStoreVersions/{vid}/build")
-    d["attached_build"] = (r.get("data") or {}).get("id")
-    st, r = raw("GET", f"/v1/appStoreVersions/{vid}/appStoreVersionLocalizations?limit=60")
-    locs = []
-    for l in r.get("data", []):
-        a = l.get("attributes", {})
-        locs.append({"id": l["id"], "locale": a.get("locale"),
-                     "whatsNew_len": len(a.get("whatsNew") or "")})
-    d["localizations"] = locs
-    return d
+# Previous version's attributes (copyright / releaseType to mirror)
+st, r = raw("GET", "/v1/appStoreVersions/564a9017-c07f-4eb6-ad47-7d0aa7afd0a5")
+prev = r.get("data", {}).get("attributes", {})
+log["prev_1_3"] = {"copyright": prev.get("copyright"),
+                   "releaseType": prev.get("releaseType")}
+print("prev 1.3:", json.dumps(log["prev_1_3"]), flush=True)
 
-def submissions(app):
-    st, r = raw("GET", f"/v1/apps/{app}/reviewSubmissions?limit=30")
-    out = []
-    for s in r.get("data", []):
-        a = s.get("attributes", {})
-        out.append({"id": s["id"], "state": a.get("state"),
-                    "submittedDate": a.get("submittedDate")})
-    return out
+vid = find_version("1.4")
+if vid:
+    log["version_1_4"] = {"id": vid, "created": False}
+    print("1.4 exists:", vid, flush=True)
+else:
+    st, r = raw("POST", "/v1/appStoreVersions",
+                {"data": {"type": "appStoreVersions",
+                          "attributes": {"platform": "IOS", "versionString": "1.4"},
+                          "relationships": {"app": {"data": {"type": "apps", "id": APP}}}}})
+    log["create"] = {"http": st, "response": r}
+    print("create 1.4 ->", st, flush=True)
+    if st not in (200, 201):
+        print("ABORT create:", json.dumps(r)[:2000]); print(json.dumps(log, indent=2)); sys.exit(1)
+    vid = r["data"]["id"]
+    log["version_1_4"] = {"id": vid, "created": True}
+print("version 1.4 id:", vid, flush=True)
 
-out = {}
+# Mirror copyright / releaseType from 1.3 if 1.4 lacks them
+st, r = raw("GET", f"/v1/appStoreVersions/{vid}")
+cur = r.get("data", {}).get("attributes", {})
+patch = {}
+if prev.get("copyright") and cur.get("copyright") != prev["copyright"]:
+    patch["copyright"] = prev["copyright"]
+if prev.get("releaseType") and cur.get("releaseType") != prev["releaseType"]:
+    patch["releaseType"] = prev["releaseType"]
+if patch:
+    st, r = raw("PATCH", f"/v1/appStoreVersions/{vid}",
+                {"data": {"type": "appStoreVersions", "id": vid, "attributes": patch}})
+    log["mirror_patch"] = {"http": st, "patch": patch}
+    print("mirror patch ->", st, patch, flush=True)
 
-# ---- RunWear ----
-rw = {}
-st, vs = versions(RW)
-rw["versions_http"] = st
-rw["versions"] = vs
-v14 = next((v for v in vs if v["versionString"] == "1.4"), None)
-rw["version_1_4"] = v14
-if v14:
-    rw["version_1_4_detail"] = version_detail(v14["id"])
-st, r = raw("GET", f"/v1/builds/{BUILD37}")
-a = (r.get("data") or {}).get("attributes", {})
-rw["build37"] = {"http": st, "version": a.get("version"),
-                 "processingState": a.get("processingState"),
-                 "expired": a.get("expired"),
-                 "uploadedDate": a.get("uploadedDate")}
-rw["submissions"] = submissions(RW)
-out["runwear"] = rw
+# Attach build 37
+st, r = raw("PATCH", f"/v1/appStoreVersions/{vid}/relationships/build",
+            {"data": {"type": "builds", "id": BUILD37}})
+log["attach"] = {"http": st}
+print("attach build 37 ->", st, flush=True)
+if st not in (200, 204):
+    print("ABORT attach:", json.dumps(r)[:2000]); print(json.dumps(log, indent=2)); sys.exit(1)
 
-# ---- AccliMate ----
-ac = {}
-st, r = raw("GET", f"/v1/apps/{AC}/builds?limit=60")
-builds = []
-for b in r.get("data", []):
-    ba = b.get("attributes", {})
-    builds.append({"id": b["id"], "version": ba.get("version"),
-                   "processingState": ba.get("processingState"),
-                   "expired": ba.get("expired"),
-                   "uploadedDate": ba.get("uploadedDate")})
-ac["builds_http"] = st
-ac["builds"] = builds
-ac["build28"] = next((b for b in builds if b["version"] == "28"), None)
-st, vs = versions(AC)
-ac["versions_http"] = st
-ac["versions"] = vs
-v12 = next((v for v in vs if v["versionString"] == "1.2"), None)
-ac["version_1_2"] = v12
-if v12:
-    ac["version_1_2_detail"] = version_detail(v12["id"])
-ac["submissions"] = submissions(AC)
-out["acclimate"] = ac
+# What's New on every localization
+st, r = raw("GET", f"/v1/appStoreVersions/{vid}/appStoreVersionLocalizations?limit=60")
+locs = r.get("data", [])
+log["localizations_found"] = len(locs)
+print("localizations:", len(locs), flush=True)
+results = []
+for l in locs:
+    a = l.get("attributes", {})
+    loc_id, locale = l["id"], a.get("locale")
+    if (a.get("whatsNew") or "") == WHATSNEW:
+        results.append({"locale": locale, "action": "already-set"})
+        continue
+    st2, r2 = raw("PATCH", f"/v1/appStoreVersionLocalizations/{loc_id}",
+                  {"data": {"type": "appStoreVersionLocalizations", "id": loc_id,
+                            "attributes": {"whatsNew": WHATSNEW}}})
+    results.append({"locale": locale, "action": "patched", "http": st2})
+    print("whatsNew", locale, "->", st2, flush=True)
+    if st2 not in (200, 201):
+        log["localization_results"] = results
+        print("ABORT whatsNew:", json.dumps(r2)[:2000]); print(json.dumps(log, indent=2)); sys.exit(1)
+log["localization_results"] = results
 
-print(json.dumps(out, indent=2))
-print("PROBE DONE")
+# Read back
+st, r = raw("GET", f"/v1/appStoreVersions/{vid}")
+va = r.get("data", {}).get("attributes", {})
+log["readback_version"] = {"versionString": va.get("versionString"),
+                           "appStoreState": va.get("appStoreState"),
+                           "copyright": va.get("copyright"),
+                           "releaseType": va.get("releaseType")}
+st, r = raw("GET", f"/v1/appStoreVersions/{vid}/build")
+log["readback_build"] = (r.get("data") or {}).get("id")
+st, r = raw("GET", f"/v1/appStoreVersions/{vid}/appStoreVersionLocalizations?limit=60")
+rb = []
+for l in r.get("data", []):
+    a = l.get("attributes", {})
+    rb.append({"locale": a.get("locale"),
+               "whatsNew_match": (a.get("whatsNew") or "") == WHATSNEW,
+               "whatsNew_len": len(a.get("whatsNew") or "")})
+log["readback_localizations"] = rb
+log["all_whatsnew_match"] = all(x["whatsNew_match"] for x in rb) and len(rb) > 0
+print(json.dumps(log, indent=2))
+print("RW PREP DONE")
