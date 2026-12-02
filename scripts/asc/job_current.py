@@ -1,41 +1,58 @@
-"""PHASE 5 (READ-ONLY final read-back): both Dec 2 submissions +
-their version states. GET only."""
-import json, urllib.request, urllib.error
-from asc_common import token, BASE
+"""READ-ONLY: capture AccliMate's current ASC listing fields for the
+listing-revamp draft (Dec 2, 2026). GET only — nothing is modified.
+Pulls appInfo localizations (name/subtitle) and every recent version's
+localizations (description, keywords, promo text, what's new)."""
+import json
+from asc_common import call
 
-def raw(method, path, body=None):
-    url = path if path.startswith("http") else BASE + path
-    req = urllib.request.Request(url, method=method)
-    req.add_header("Authorization", "Bearer " + token())
-    try:
-        with urllib.request.urlopen(req, timeout=90) as resp:
-            rawb = resp.read()
-            return resp.status, (json.loads(rawb) if rawb else {})
-    except urllib.error.HTTPError as e:
-        rawb = e.read()
-        try:
-            parsed = json.loads(rawb) if rawb else {}
-        except json.JSONDecodeError:
-            parsed = {"raw": rawb[:600].decode("utf-8", "replace")}
-        return e.code, parsed
+APP = "6828337210"  # AccliMate
 
 out = {}
-for label, sub, ver in [
-    ("runwear_1_4", "1340de8e-1a42-48af-a28f-e8eff3e09cdf", "3d3a3edb-ef1e-486f-b61b-e780f8bb4aed"),
-    ("acclimate_1_2", "5f696010-4058-4b95-abdb-0fe506b0876c", "a7f7a456-8e5a-459d-98db-53fad38430f3"),
-]:
-    st, r = raw("GET", f"/v1/reviewSubmissions/{sub}")
-    sa = r.get("data", {}).get("attributes", {})
-    st, r = raw("GET", f"/v1/reviewSubmissions/{sub}/items?limit=50")
-    items = [{"state": i.get("attributes", {}).get("state")} for i in r.get("data", [])]
-    st, r = raw("GET", f"/v1/appStoreVersions/{ver}")
-    va = r.get("data", {}).get("attributes", {})
-    st, r = raw("GET", f"/v1/appStoreVersions/{ver}/build")
-    out[label] = {"submission_state": sa.get("state"),
-                  "submittedDate": sa.get("submittedDate"),
-                  "items": items,
-                  "versionString": va.get("versionString"),
-                  "version_state": va.get("appStoreState"),
-                  "attached_build": (r.get("data") or {}).get("id")}
-print(json.dumps(out, indent=2))
-print("FINAL READBACK DONE")
+
+# App info (name / subtitle live here)
+st, r = call("GET", f"/v1/apps/{APP}/appInfos?limit=10")
+infos = []
+for info in r.get("data", []):
+    iid = info["id"]
+    st2, locs = call("GET", f"/v1/appInfos/{iid}/appInfoLocalizations?limit=50")
+    infos.append({
+        "appInfoId": iid,
+        "appStoreState": info.get("attributes", {}).get("appStoreState"),
+        "state": info.get("attributes", {}).get("state"),
+        "localizations": [
+            {"locale": l.get("attributes", {}).get("locale"),
+             "name": l.get("attributes", {}).get("name"),
+             "subtitle": l.get("attributes", {}).get("subtitle")}
+            for l in locs.get("data", [])
+        ],
+    })
+out["appInfos"] = infos
+
+# Versions + their localizations
+st, r = call("GET", f"/v1/apps/{APP}/appStoreVersions?limit=20")
+versions = []
+for v in r.get("data", []):
+    vid = v["id"]
+    va = v.get("attributes", {})
+    st2, locs = call("GET", f"/v1/appStoreVersions/{vid}/appStoreVersionLocalizations?limit=50")
+    versions.append({
+        "versionId": vid,
+        "versionString": va.get("versionString"),
+        "appStoreState": va.get("appStoreState"),
+        "platform": va.get("platform"),
+        "createdDate": va.get("createdDate"),
+        "localizations": [
+            {"locale": l.get("attributes", {}).get("locale"),
+             "description": l.get("attributes", {}).get("description"),
+             "keywords": l.get("attributes", {}).get("keywords"),
+             "promotionalText": l.get("attributes", {}).get("promotionalText"),
+             "whatsNew": l.get("attributes", {}).get("whatsNew"),
+             "supportUrl": l.get("attributes", {}).get("supportUrl"),
+             "marketingUrl": l.get("attributes", {}).get("marketingUrl")}
+            for l in locs.get("data", [])
+        ],
+    })
+out["versions"] = versions
+
+print(json.dumps(out, indent=2, ensure_ascii=False))
+print("AC LISTING CAPTURE DONE")
