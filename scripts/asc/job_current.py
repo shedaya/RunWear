@@ -1,21 +1,12 @@
-"""PHASE 4 (AccliMate submit): create a fresh review submission with
-the 1.2 version item ONLY, submit, read back. No IAP exists/touched.
-"""
-import json, sys, time, urllib.request, urllib.error
+"""PHASE 5 (READ-ONLY final read-back): both Dec 2 submissions +
+their version states. GET only."""
+import json, urllib.request, urllib.error
 from asc_common import token, BASE
-
-APP = "6828337210"
-V12 = "a7f7a456-8e5a-459d-98db-53fad38430f3"
-BUILD28 = "b2fb8819-6ef5-439c-8c76-5b2393cc028b"
-log = {}
 
 def raw(method, path, body=None):
     url = path if path.startswith("http") else BASE + path
-    data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(url, data=data, method=method)
+    req = urllib.request.Request(url, method=method)
     req.add_header("Authorization", "Bearer " + token())
-    if data:
-        req.add_header("Content-Type", "application/json")
     try:
         with urllib.request.urlopen(req, timeout=90) as resp:
             rawb = resp.read()
@@ -28,59 +19,23 @@ def raw(method, path, body=None):
             parsed = {"raw": rawb[:600].decode("utf-8", "replace")}
         return e.code, parsed
 
-def save():
-    print("LOG:", json.dumps(log), flush=True)
-
-# 0. Preconditions
-st, r = raw("GET", f"/v1/appStoreVersions/{V12}")
-va = r.get("data", {}).get("attributes", {})
-log["pre_version_state"] = va.get("appStoreState")
-st, r = raw("GET", f"/v1/appStoreVersions/{V12}/build")
-log["pre_attached_build"] = (r.get("data") or {}).get("id")
-print("pre:", log, flush=True)
-assert va.get("appStoreState") == "PREPARE_FOR_SUBMISSION", f"unexpected version state {va.get('appStoreState')}"
-assert log["pre_attached_build"] == BUILD28, f"build not attached: {log['pre_attached_build']}"
-
-# 1. Create submission
-st, r = raw("POST", "/v1/reviewSubmissions",
-            {"data": {"type": "reviewSubmissions", "attributes": {"platform": "IOS"},
-                      "relationships": {"app": {"data": {"type": "apps", "id": APP}}}}})
-log["create"] = {"http": st, "response": r}
-print("create submission ->", st, flush=True)
-if st not in (200, 201):
-    print("ABORT create:", json.dumps(r)[:2000]); save(); sys.exit(1)
-NEW = r["data"]["id"]
-log["new_submission_id"] = NEW
-print("new submission:", NEW, flush=True)
-
-# 2. Add the version item (only item)
-body = {"data": {"type": "reviewSubmissionItems",
-                 "relationships": {
-                     "reviewSubmission": {"data": {"type": "reviewSubmissions", "id": NEW}},
-                     "appStoreVersion": {"data": {"type": "appStoreVersions", "id": V12}}}}}
-st, r = raw("POST", "/v1/reviewSubmissionItems", body)
-log["item_version"] = {"http": st, "response": r}
-print("add version item ->", st, flush=True)
-if st not in (200, 201):
-    print("ABORT add item:", json.dumps(r)[:2000]); save(); sys.exit(1)
-
-# 3. Submit
-st, r = raw("PATCH", f"/v1/reviewSubmissions/{NEW}",
-            {"data": {"type": "reviewSubmissions", "id": NEW, "attributes": {"submitted": True}}})
-log["submit"] = {"http": st, "response": r,
-                 "submitted_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
-print("submit ->", st, json.dumps(r.get("data", {}).get("attributes", {})), flush=True)
-if st != 200:
-    print("ABORT submit"); save(); sys.exit(1)
-
-# 4. Read back
-time.sleep(5)
-st, r = raw("GET", f"/v1/reviewSubmissions/{NEW}")
-log["readback_submission"] = r.get("data", {}).get("attributes", {})
-st, r = raw("GET", f"/v1/reviewSubmissions/{NEW}/items?limit=50")
-log["readback_items"] = [{"id": i["id"], "state": i.get("attributes", {}).get("state")}
-                         for i in r.get("data", [])]
-st, r = raw("GET", f"/v1/appStoreVersions/{V12}")
-log["readback_version_state"] = r.get("data", {}).get("attributes", {}).get("appStoreState")
-print(json.dumps(log, indent=2))
-print("AC SUBMIT DONE")
+out = {}
+for label, sub, ver in [
+    ("runwear_1_4", "1340de8e-1a42-48af-a28f-e8eff3e09cdf", "3d3a3edb-ef1e-486f-b61b-e780f8bb4aed"),
+    ("acclimate_1_2", "5f696010-4058-4b95-abdb-0fe506b0876c", "a7f7a456-8e5a-459d-98db-53fad38430f3"),
+]:
+    st, r = raw("GET", f"/v1/reviewSubmissions/{sub}")
+    sa = r.get("data", {}).get("attributes", {})
+    st, r = raw("GET", f"/v1/reviewSubmissions/{sub}/items?limit=50")
+    items = [{"state": i.get("attributes", {}).get("state")} for i in r.get("data", [])]
+    st, r = raw("GET", f"/v1/appStoreVersions/{ver}")
+    va = r.get("data", {}).get("attributes", {})
+    st, r = raw("GET", f"/v1/appStoreVersions/{ver}/build")
+    out[label] = {"submission_state": sa.get("state"),
+                  "submittedDate": sa.get("submittedDate"),
+                  "items": items,
+                  "versionString": va.get("versionString"),
+                  "version_state": va.get("appStoreState"),
+                  "attached_build": (r.get("data") or {}).get("id")}
+print(json.dumps(out, indent=2))
+print("FINAL READBACK DONE")
