@@ -10,7 +10,15 @@ the ops/asc-submit-2026-12-02 lane (uses asc_common.call).
 v2 fix (Dec 2): the app has TWO appInfos (live 1.1's READY_FOR_SALE one and
 the editable one tracking 1.2) — v1 asserted exactly 1 and died in the
 probe, before any cancellation. v2 resolves the editable appInfo by state
-after the cancellation completes."""
+after the cancellation completes.
+
+v3 fix (Dec 2): a late-delivered v2 run (GitHub outage) DID request the
+cancellation, then polled for PREPARE_FOR_SUBMISSION — but ASC puts a
+cancelled version in DEVELOPER_REJECTED, so v2 timed out and stopped
+before editing (by design). v3 treats DEVELOPER_REJECTED as the editable
+state it is: it resumes from submission COMPLETE + version
+DEVELOPER_REJECTED (or PREPARE_FOR_SUBMISSION), applies the metadata,
+and resubmits."""
 import json, sys, time
 from asc_common import call
 
@@ -60,12 +68,15 @@ assert wn_now == WHATS_NEW_EXPECTED, f"What's New drifted before we started: {wn
 print("version localization:", VLOC, "| What's New intact")
 
 # ---- 2. Cancel + poll until editable --------------------------------------
+# After a cancellation, ASC leaves the version DEVELOPER_REJECTED (not
+# PREPARE_FOR_SUBMISSION); both are editable, resubmittable states.
+EDITABLE = ("PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED")
 if sub_state == "WAITING_FOR_REVIEW":
     call("PATCH", f"/v1/reviewSubmissions/{OLD_SUBMISSION}",
          {"data": {"type": "reviewSubmissions", "id": OLD_SUBMISSION,
                    "attributes": {"canceled": True}}})
     print("cancellation requested")
-elif sub_state == "COMPLETE" and vstate == "PREPARE_FOR_SUBMISSION":
+elif sub_state == "COMPLETE" and vstate in EDITABLE:
     print("already cancelled and editable (resume)")
 else:
     raise SystemExit(f"unexpected state: submission={sub_state} version={vstate}")
@@ -76,7 +87,7 @@ for i in range(30):
     ss = s.get("data", {}).get("attributes", {}).get("state")
     vs = v.get("data", {}).get("attributes", {}).get("appStoreState")
     print(f"poll {i}: submission={ss} version={vs}")
-    if vs == "PREPARE_FOR_SUBMISSION" and ss == "COMPLETE":
+    if vs in EDITABLE and ss == "COMPLETE":
         break
     time.sleep(20)
 else:
@@ -85,7 +96,7 @@ else:
 # ---- 2b. Resolve the editable appInfo (the one tracking version 1.2) -------
 infos = get(f"/v1/apps/{APP}/appInfos?limit=10").get("data", [])
 editable = [i for i in infos
-            if i.get("attributes", {}).get("appStoreState") == "PREPARE_FOR_SUBMISSION"]
+            if i.get("attributes", {}).get("appStoreState") == vs]
 if len(editable) != 1:
     editable = [i for i in infos
                 if i.get("attributes", {}).get("appStoreState") != "READY_FOR_SALE"]
