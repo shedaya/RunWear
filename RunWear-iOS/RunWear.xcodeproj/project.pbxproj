@@ -51,6 +51,7 @@
 		A10002000000000000000007 /* HeroImageService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10001000000000000000007 /* HeroImageService.swift */; };
 		A10002000000000000000008 /* SupabaseClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10001000000000000000008 /* SupabaseClient.swift */; };
 		A10002000000000000000009 /* WatchConnectivityManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10001000000000000000009 /* WatchConnectivityManager.swift */; };
+		D20000000000000000000213 /* WatchConnectivityManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10001000000000000000009 /* WatchConnectivityManager.swift */; };
 		A10002000000000000000010 /* GlassMorphismModifiers.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10001000000000000000010 /* GlassMorphismModifiers.swift */; };
 		A10002000000000000000011 /* StaggeredAnimation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10001000000000000000011 /* StaggeredAnimation.swift */; };
 		A10002000000000000000012 /* HeroImageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10001000000000000000012 /* HeroImageView.swift */; };
@@ -1262,6 +1263,7 @@
 			files = (
 				AA1000000000000000003008 /* Gen5WidgetTests.swift in Sources */,
 				D20000000000000000000210 /* WatchComplicationSnapshot.swift in Sources */,
+				D20000000000000000000213 /* WatchConnectivityManager.swift in Sources */,
 				AA1000000000000000003011 /* RunWearWidgetViews.swift in Sources */,
 				AA1000000000000000003005 /* WidgetLastGood.swift in Sources */,
 				C10002000000000000000001 /* OutfitRulesSweepTest.swift in Sources */,
