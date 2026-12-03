@@ -109,6 +109,29 @@ def find_group():
             return g
     return None
 
+def resolve_group():
+    """The group object, resolved however the API allows: the
+    appGroups list (404 for this key, GEN-5 finding) or — the
+    path that works — the APP bundle ID's own appGroups
+    relationship, which has carried the group since GEN-5."""
+    group = find_group()
+    if group:
+        return group
+    bids = bundle_ids()
+    app = bids.get(APP_BUNDLE)
+    if not app:
+        return None
+    s, d = call("GET", f"/v1/bundleIds/{app['id']}/appGroups" + q(limit=50),
+                expect=(200, 403, 404))
+    if s != 200:
+        print(f"app bundle group relationship unreadable: HTTP {s}")
+        return None
+    for g in d.get("data", []):
+        if g["attributes"].get("identifier") == APP_GROUP:
+            print(f"group resolved via the app bundle: {g['id']}")
+            return g
+    return None
+
 def ensure_capability(bundle, group):
     """Enable APP_GROUPS + assign the (existing) group. Returns
     True when the assignment is in place afterwards."""
@@ -131,22 +154,23 @@ def ensure_capability(bundle, group):
             return False
         print(f"{ident}: APP_GROUPS enabled")
     assigned = group_assignments(bid)
-    if assigned is None:
-        print(f"{ident}: group assignments unreadable via API")
-        return False
-    if APP_GROUP in assigned:
+    if assigned is not None and APP_GROUP in assigned:
         print(f"{ident}: group already assigned")
         return True
     if group is None:
         print(f"{ident}: group object not resolvable via API")
         return False
+    # The assignments LIST is unreadable for this key (GEN-5), so
+    # the POST is attempted on the resolved group id and its own
+    # status is the verdict: 204/200 = assigned (or already was —
+    # the relationship POST is idempotent in effect).
     s, d = call("POST", f"/v1/bundleIds/{bid}/relationships/appGroups",
                 body={"data": [{"type": "appGroups", "id": group["id"]}]},
                 expect=(200, 204, 403, 404, 409, 422))
     if s not in (200, 204):
         print(f"{ident}: group assignment refused: HTTP {s}")
         return False
-    print(f"{ident}: group assigned")
+    print(f"{ident}: group assigned (POST {s})")
     return True
 
 def ensure_profile(name, bundle, cert, recreate=False):
@@ -175,7 +199,7 @@ def apply():
     watch = bids[WATCH_BUNDLE]
     cert = distribution_cert()
     ensure_profile(WATCH_WIDGET_PROFILE, widget, cert)
-    group = find_group()
+    group = resolve_group()
     ok_watch = ensure_capability(watch, group)
     ok_widget = ensure_capability(widget, group)
     if ok_watch and ok_widget:
