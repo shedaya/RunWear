@@ -23,6 +23,9 @@ on:
           - provision-probe
           - provision-apply
           - provision-profiles
+          - provision-watch-probe
+          - provision-watch-apply
+          - provision-watch-profiles
         default: verify
         required: true
       version:
@@ -77,3 +80,15 @@ jobs:
         if: inputs.task == 'provision-profiles'
         working-directory: scripts/asc
         run: python3 asc_provision_widget.py apply-profiles
+      - name: Probe watch-widget provisioning state (RW-2, read-only)
+        if: inputs.task == 'provision-watch-probe'
+        working-directory: scripts/asc
+        run: python3 asc_provision_watch_widget.py probe
+      - name: Apply watch-widget provisioning (RW-2, idempotent creates)
+        if: inputs.task == 'provision-watch-apply'
+        working-directory: scripts/asc
+        run: python3 asc_provision_watch_widget.py apply
+      - name: Re-issue watch profiles after the App Group assignment (RW-2)
+        if: inputs.task == 'provision-watch-profiles'
+        working-directory: scripts/asc
+        run: python3 asc_provision_watch_widget.py apply-profiles

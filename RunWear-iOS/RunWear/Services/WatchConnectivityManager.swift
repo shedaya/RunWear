@@ -47,20 +47,49 @@ class WatchConnectivityManager: NSObject, ObservableObject {
 
     // MARK: - Sync to Watch
 
+    /// RW-2: the latest widget snapshot's wire form, carried in
+    /// every application-context publish alongside the
+    /// preferences (updateApplicationContext replaces the whole
+    /// context, so the snapshot must ride every composition).
+    private var complicationSnapshotWire: [String: Any]?
+
     func syncPreferencesToWatch() {
         guard WCSession.default.activationState == .activated else { return }
 
-        let context: [String: Any] = [
+        var context: [String: Any] = [
             "genderPreference": genderPreference.rawValue,
             "temperatureUnit": temperatureUnit.rawValue,
             "comfortLevel": comfortLevel.rawValue
         ]
+        if let complicationSnapshotWire {
+            context[WatchComplicationSnapshot.wireKey] = complicationSnapshotWire
+        }
 
         do {
             try WCSession.default.updateApplicationContext(context)
         } catch {
             print("WatchConnectivity: Failed to sync to watch: \(error)")
         }
+    }
+
+    /// RW-2: publish the phone widget's last-good record to the
+    /// watch complications — the same snapshot, over the existing
+    /// WatchConnectivity path (widget spec §2). Called from the
+    /// one NOW-frame publish chokepoint in WeatherViewModel.
+    func publishWidgetSnapshot(_ record: WidgetLastGood) {
+        let snapshot = WatchComplicationSnapshot(
+            adjustedFeelsLikeF: record.feelsLikeF,
+            actualF: record.temperatureF,
+            conditionText: record.conditionText,
+            windMph: record.windMph,
+            topItemName: record.topBaseName,
+            bottomItemName: record.bottomName,
+            locationName: record.locationName,
+            unitIsCelsius: record.unitIsCelsius,
+            savedAt: record.savedAt
+        )
+        complicationSnapshotWire = snapshot.wireDictionary
+        syncPreferencesToWatch()
     }
 
     func updateGenderPreference(_ preference: GenderPreference) {

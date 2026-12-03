@@ -1,6 +1,7 @@
 import Foundation
 import CoreLocation
 import SwiftUI
+import WidgetKit
 
 enum WatchViewState {
     case loading
@@ -36,6 +37,23 @@ class WatchViewModel: NSObject, ObservableObject {
     @Published var comfortLevel: ComfortLevel = .neutral {
         didSet {
             UserDefaults.standard.set(comfortLevel.rawValue, forKey: "comfortLevel")
+            // RW-7.6 (P-5): comfort re-keys the recommendation
+            // itself — the engine input IS the comfort-adjusted
+            // feels-like — not just the hero photo. Before this
+            // fix a comfort change reloaded the hero over the
+            // STALE garment list: the photo moved to the new
+            // frame while the named outfit stayed in the old
+            // one. Recompute from the loaded weather, republish
+            // the complication snapshot, then reload the hero as
+            // before.
+            if case .loaded(let weather, _) = state,
+               let rawFeelsLikeF = currentFeelsLikeF {
+                let recommendation = makeRecommendation(
+                    weather: weather, rawFeelsLikeF: rawFeelsLikeF)
+                state = .loaded(weather, recommendation)
+                publishComplicationSnapshot(
+                    weather: weather, recommendation: recommendation)
+            }
             Task { await reloadHeroImage() }
         }
     }
@@ -144,24 +162,17 @@ class WatchViewModel: NSObject, ObservableObject {
             let rawFeelsLikeF = weather.currentDetail?.apparentTemperature.map { $0 * 9 / 5 + 32 }
                 ?? weather.currentWeather.temperatureFahrenheit
             currentFeelsLikeF = rawFeelsLikeF
-            let adjustedTemp = comfortLevel.adjustTemperature(rawFeelsLikeF)
-            // The watch reads the current-conditions block only (no
-            // hourly snapshot), so its rain signal stays the condition
-            // class of the current code — the phone derives isRaining
-            // from measured hourly rain. Wind now arrives in mph from
-            // the shared WeatherService, so the engine's > 10 mph gate
-            // reads correctly here too.
-            let currentCondition = weather.currentWeather.condition
-            let recommendation = outfitService.getRecommendation(
-                for: adjustedTemp,
-                rawTemperature: rawFeelsLikeF,
-                isRaining: currentCondition == .rain || currentCondition == .drizzle || currentCondition == .thunderstorm,
-                windSpeed: weather.currentWeather.windspeed,
-                hour: Calendar.current.component(.hour, from: Date())
-            )
+            let recommendation = makeRecommendation(
+                weather: weather, rawFeelsLikeF: rawFeelsLikeF)
 
             state = .loaded(weather, recommendation)
             await reverseGeocode(location: location)
+
+            // RW-2: publish the complication snapshot from the
+            // same solve (after the geocode, so the record
+            // carries the place name).
+            publishComplicationSnapshot(
+                weather: weather, recommendation: recommendation)
 
             // Load hero image
             await loadHeroImage()
@@ -170,6 +181,52 @@ class WatchViewModel: NSObject, ObservableObject {
             // raw system error text (design-spec §17).
             state = .error(AppStrings.wearErrorWeather)
         }
+    }
+
+    /// The one recommendation computation (RW-7.6 P-5 seam):
+    /// fetchWeather and the comfort-change path both run through
+    /// here, so a comfort change re-derives exactly what a fresh
+    /// fetch would derive for the same weather.
+    private func makeRecommendation(
+        weather: WeatherData, rawFeelsLikeF: Double
+    ) -> OutfitRecommendation {
+        let adjustedTemp = comfortLevel.adjustTemperature(rawFeelsLikeF)
+        // The watch reads the current-conditions block only (no
+        // hourly snapshot), so its rain signal stays the condition
+        // class of the current code — the phone derives isRaining
+        // from measured hourly rain. Wind now arrives in mph from
+        // the shared WeatherService, so the engine's > 10 mph gate
+        // reads correctly here too.
+        let currentCondition = weather.currentWeather.condition
+        return outfitService.getRecommendation(
+            for: adjustedTemp,
+            rawTemperature: rawFeelsLikeF,
+            isRaining: currentCondition == .rain || currentCondition == .drizzle || currentCondition == .thunderstorm,
+            windSpeed: weather.currentWeather.windspeed,
+            hour: Calendar.current.component(.hour, from: Date())
+        )
+    }
+
+    /// RW-2: publish the watch complication snapshot from this
+    /// solve — the watch-side writer of the shared store (the
+    /// phone's pushes land in the same store; newest wins).
+    private func publishComplicationSnapshot(
+        weather: WeatherData, recommendation: OutfitRecommendation
+    ) {
+        guard let rawFeelsLikeF = currentFeelsLikeF else { return }
+        let snapshot = WatchComplicationSnapshot(
+            adjustedFeelsLikeF: comfortLevel.adjustTemperature(rawFeelsLikeF),
+            actualF: weather.currentWeather.temperatureFahrenheit,
+            conditionText: WeatherCondition.from(code: weather.currentWeather.weathercode).rawValue,
+            windMph: weather.currentWeather.windspeed,
+            topItemName: recommendation.topBase.name,
+            bottomItemName: recommendation.bottom.name,
+            locationName: locationName,
+            unitIsCelsius: temperatureUnit == .celsius,
+            savedAt: Date()
+        )
+        WatchComplicationSnapshotStore.save(snapshot)
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     private func loadHeroImage() async {
