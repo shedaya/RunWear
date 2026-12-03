@@ -1,68 +1,46 @@
-"""READ-ONLY independent verification of AC-66 (Dec 2, 2026).
-GET only. Confirms: version 1.2 WAITING_FOR_REVIEW; new submission
-242a16ba WAITING_FOR_REVIEW; build 28 attached; revamped fields on the
-1.2-tracking appInfo + version localization byte-match final_copy.json
-(values inlined); What's New unchanged; live 1.1 appInfo untouched."""
-import json
+"""READ-ONLY status probe for the three Dec 2, 2026 iOS submissions.
+GET only. Prints each version's appStoreState + releaseType and each
+reviewSubmission's state. No asserts on state values — reports raw."""
+import json, time
 from asc_common import call
 
-APP = "6828337210"
-NEW_SUBMISSION = "242a16ba-d2f5-48a7-bd8c-ee78b4cc0190"
-BUILD28 = "b2fb8819-6ef5-439c-8c76-5b2393cc028b"
-NAME = "AccliMate: Running Metrics"
-SUBTITLE = "Race, Heat, Hill, & Altitude"
-PROMO = "Advanced running metrics from the training you already do \u2014 heat and altitude acclimation, Hill Score, and race predictions adjusted for race-day conditions."
-KEYWORDS = "hill score,heat training,altitude,race predictor,VDOT,marathon,trail running,endurance,climb,weather"
-WHATS_NEW = ("Introducing Hill Score \u2014 a new tab that scores the climbs in "
-             "your runs, with a Hill Score widget and watch complications. Plus "
-             "improvements and bug fixes.")
-DESC_SHA_LEN = 3261  # full byte-compare done via the description fetch below
+TARGETS = [
+    ("RunWear",  "6827973343", "1.4", "1340de8e-1a42-48af-a28f-e8eff3e09cdf"),
+    ("AccliMate", "6828337210", "1.2", "242a16ba-d2f5-48a7-bd8c-ee78b4cc0190"),
+    ("JetGuide", "6826923693", "1.3", "62b0f034-ea95-42c7-a9f0-dd923c01cccf"),
+]
 
-def get(path):
-    st, r = call("GET", path)
-    return r
-
-s = get(f"/v1/reviewSubmissions/{NEW_SUBMISSION}").get("data", {})
-print("new submission state:", s.get("attributes", {}).get("state"))
-assert s.get("attributes", {}).get("state") == "WAITING_FOR_REVIEW"
-
-vers = get(f"/v1/apps/{APP}/appStoreVersions?limit=20").get("data", [])
-ver = next(v for v in vers if v.get("attributes", {}).get("versionString") == "1.2")
-VID = ver["id"]
-print("version 1.2 state:", ver.get("attributes", {}).get("appStoreState"))
-assert ver.get("attributes", {}).get("appStoreState") == "WAITING_FOR_REVIEW"
-
-bld = get(f"/v1/appStoreVersions/{VID}/build")
-assert (bld.get("data") or {}).get("id") == BUILD28, "build 28 not attached!"
-print("build 28 attached:", BUILD28)
-
-infos = get(f"/v1/apps/{APP}/appInfos?limit=10").get("data", [])
-for info in infos:
-    iid = info["id"]
-    state = info.get("attributes", {}).get("appStoreState")
-    locs = get(f"/v1/appInfos/{iid}/appInfoLocalizations?limit=50").get("data", [])
-    loc = next(l for l in locs if l.get("attributes", {}).get("locale") == "en-US")
-    a = loc.get("attributes", {})
-    print(f"appInfo {iid[:8]} state={state} name={a.get('name')!r} subtitle={a.get('subtitle')!r}")
-    if state == "WAITING_FOR_REVIEW":
-        assert a.get("name") == NAME, "name mismatch on 1.2 appInfo"
-        assert a.get("subtitle") == SUBTITLE, "subtitle mismatch on 1.2 appInfo"
-    if state == "READY_FOR_SALE":
-        assert a.get("name") == "AccliMate", "LIVE appInfo name changed!"
-        assert a.get("subtitle") == "Heat & altitude adaptation %", "LIVE appInfo subtitle changed!"
-
-vloc = get(f"/v1/appStoreVersions/{VID}/appStoreVersionLocalizations?limit=50").get("data", [])
-vloc = next(l for l in vloc if l.get("attributes", {}).get("locale") == "en-US")
-va = vloc.get("attributes", {})
-assert va.get("keywords") == KEYWORDS, "keywords mismatch"
-assert va.get("promotionalText") == PROMO, "promo mismatch"
-assert va.get("whatsNew") == WHATS_NEW, "What's New changed!"
-desc = va.get("description") or ""
-print("description chars:", len(desc))
-assert len(desc) == DESC_SHA_LEN, "description length mismatch"
-assert desc.startswith("You record the run. AccliMate tells you what it did to you.")
-assert "THE READINGS YOU KNOW FROM FLAGSHIP WATCHES" in desc
-assert "not made by or endorsed by Garmin, Coros, Polar, or Suunto" in desc
-assert desc.endswith("individual heat response varies widely.")
-print("description content checks OK")
-print("AC-66 INDEPENDENT VERIFY: ALL OK")
+print("probe UTC:", time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+for name, app, ver_str, sub_id in TARGETS:
+    print(f"\n=== {name} (app {app}) version {ver_str} ===")
+    st, r = call("GET", f"/v1/apps/{app}/appStoreVersions?limit=50")
+    vers = r.get("data", [])
+    ver = next((v for v in vers if v.get("attributes", {}).get("versionString") == ver_str), None)
+    if ver is None:
+        print("  !! version not found; versions seen:",
+              [(v.get("attributes", {}).get("versionString"),
+                v.get("attributes", {}).get("appStoreState")) for v in vers])
+        continue
+    a = ver.get("attributes", {})
+    print("  version id:", ver["id"])
+    print("  appStoreState:", a.get("appStoreState"))
+    print("  platform:", a.get("platform"))
+    print("  releaseType:", a.get("releaseType"))
+    print("  createdDate:", a.get("createdDate"))
+    st, rb = call("GET", f"/v1/appStoreVersions/{ver['id']}/build")
+    b = rb.get("data") or {}
+    print("  attached build:", b.get("id"), (b.get("attributes") or {}).get("version"),
+          "processingState:", (b.get("attributes") or {}).get("processingState"))
+    st, rs = call("GET", f"/v1/reviewSubmissions/{sub_id}")
+    s = rs.get("data", {})
+    sa = s.get("attributes", {})
+    print("  submission id:", sub_id)
+    print("  submission state:", sa.get("state"))
+    print("  submission platform:", sa.get("platform"))
+    print("  submittedDate:", sa.get("submittedDate"))
+    # also list all submissions for the app to catch anything newer
+    st, rall = call("GET", f"/v1/reviewSubmissions?filter[app]={app}&limit=10")
+    for s2 in rall.get("data", []):
+        print("  all-submissions:", s2["id"], s2.get("attributes", {}).get("state"),
+              s2.get("attributes", {}).get("submittedDate"))
+print("\nPROBE DONE")
