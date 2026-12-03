@@ -173,12 +173,19 @@ class OutfitComplicationService : SuspendingComplicationDataSourceService() {
         // DA-13: the title is the comfort-adjusted feels-like headline.
         val tempText = com.runwear.wear.presentation.WearTempFrame.headlineText(weather, prefs.comfortPreference, prefs.temperatureUnit)
 
-        val outfitItems = listOfNotNull(
-            outfit.topBase.displayName.split(" ").take(2).joinToString(" "),
-            outfit.topMid?.displayName?.split(" ")?.take(2)?.joinToString(" "),
-            outfit.bottom.displayName.split(" ").take(2).joinToString(" "),
-            outfit.head?.displayName?.split(" ")?.take(1)?.joinToString(" ")
-        ).joinToString(", ")
+        // RW-7.6 (P-15): the line carries the FULL display names.
+        // The pre-fix rule truncated by word count (top/bottom to
+        // two words, head to ONE — "Ear" for Ear Warmer), which
+        // mutilated exactly the names a glance exists to read.
+        // LongText has room for the full line; if a face ever
+        // renders less, the system ellipsizes whole text — it
+        // never invents a fragment.
+        val outfitItems = complicationOutfitLine(
+            topBase = outfit.topBase.displayName,
+            topMid = outfit.topMid?.displayName,
+            bottom = outfit.bottom.displayName,
+            head = outfit.head?.displayName
+        )
 
         return LongTextComplicationData.Builder(
             text = PlainComplicationText.Builder(outfitItems).build(),
@@ -277,3 +284,16 @@ class OutfitComplicationService : SuspendingComplicationDataSourceService() {
             .build()
     }
 }
+
+/**
+ * RW-7.6 (P-15): the long-text complication's outfit line — the
+ * full display names, in outfit order, comma-joined. Extracted
+ * as a pure function so the no-mutilation rule is unit-pinned
+ * (the pre-fix word-count truncation read "Ear" for Ear Warmer).
+ */
+internal fun complicationOutfitLine(
+    topBase: String,
+    topMid: String?,
+    bottom: String,
+    head: String?
+): String = listOfNotNull(topBase, topMid, bottom, head).joinToString(", ")

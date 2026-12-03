@@ -44,9 +44,6 @@ class MainActivity : ComponentActivity() {
                     uiState = uiState,
                     onRefresh = viewModel::refresh,
                     onToggleUnit = viewModel::toggleUnit,
-                    onNextDay = viewModel::goToNextDay,
-                    onPreviousDay = viewModel::goToPreviousDay,
-                    onResetToNow = viewModel::resetToNow,
                     onRequestPermission = { requestLocationPermission() }
                 )
             }

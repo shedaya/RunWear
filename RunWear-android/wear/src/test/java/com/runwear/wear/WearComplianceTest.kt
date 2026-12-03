@@ -210,8 +210,8 @@ class ComplianceSmallHeroTest : WearComplianceHarness() {
         shootCompliance("small-round_font1.0_hero", 384, 1.0f) {
             HeroWearMainScreen(
                 uiState = stateFor(mildWeather, "Overland Park, Kansas"),
-                onRefresh = {}, onToggleUnit = {}, onNextDay = {},
-                onPreviousDay = {}, onResetToNow = {}, onRequestPermission = {}
+                onRefresh = {}, onToggleUnit = {},
+                onRequestPermission = {}
             )
         }
     }
@@ -230,8 +230,8 @@ class ComplianceSmallErrorTest : WearComplianceHarness() {
         shootCompliance("small-round_font1.0_error", 384, 1.0f) {
             HeroWearMainScreen(
                 uiState = state,
-                onRefresh = {}, onToggleUnit = {}, onNextDay = {},
-                onPreviousDay = {}, onResetToNow = {}, onRequestPermission = {}
+                onRefresh = {}, onToggleUnit = {},
+                onRequestPermission = {}
             )
         }
     }
@@ -246,8 +246,8 @@ class ComplianceSmallPermissionTest : WearComplianceHarness() {
         shootCompliance("small-round_font1.0_permission", 384, 1.0f) {
             HeroWearMainScreen(
                 uiState = state,
-                onRefresh = {}, onToggleUnit = {}, onNextDay = {},
-                onPreviousDay = {}, onResetToNow = {}, onRequestPermission = {}
+                onRefresh = {}, onToggleUnit = {},
+                onRequestPermission = {}
             )
         }
     }
@@ -263,8 +263,8 @@ class ComplianceMaxFontHeroTest : WearComplianceHarness() {
         shootCompliance("small-round_font1.3_hero", 384, 1.30f) {
             HeroWearMainScreen(
                 uiState = stateFor(mildWeather, "Overland Park, Kansas"),
-                onRefresh = {}, onToggleUnit = {}, onNextDay = {},
-                onPreviousDay = {}, onResetToNow = {}, onRequestPermission = {}
+                onRefresh = {}, onToggleUnit = {},
+                onRequestPermission = {}
             )
         }
     }
@@ -278,8 +278,8 @@ class ComplianceMaxFontHeroColdTest : WearComplianceHarness() {
         shootCompliance("small-round_font1.3_hero-cold", 384, 1.30f) {
             HeroWearMainScreen(
                 uiState = stateFor(coldWeather, "Kansas City, Missouri"),
-                onRefresh = {}, onToggleUnit = {}, onNextDay = {},
-                onPreviousDay = {}, onResetToNow = {}, onRequestPermission = {}
+                onRefresh = {}, onToggleUnit = {},
+                onRequestPermission = {}
             )
         }
     }
@@ -298,8 +298,8 @@ class ComplianceMaxFontErrorTest : WearComplianceHarness() {
         shootCompliance("small-round_font1.3_error", 384, 1.30f) {
             HeroWearMainScreen(
                 uiState = state,
-                onRefresh = {}, onToggleUnit = {}, onNextDay = {},
-                onPreviousDay = {}, onResetToNow = {}, onRequestPermission = {}
+                onRefresh = {}, onToggleUnit = {},
+                onRequestPermission = {}
             )
         }
     }
@@ -314,8 +314,8 @@ class ComplianceMaxFontPermissionTest : WearComplianceHarness() {
         shootCompliance("small-round_font1.3_permission", 384, 1.30f) {
             HeroWearMainScreen(
                 uiState = state,
-                onRefresh = {}, onToggleUnit = {}, onNextDay = {},
-                onPreviousDay = {}, onResetToNow = {}, onRequestPermission = {}
+                onRefresh = {}, onToggleUnit = {},
+                onRequestPermission = {}
             )
         }
     }
@@ -330,8 +330,8 @@ class ComplianceMaxFontLoadingTest : WearComplianceHarness() {
         shootCompliance("small-round_font1.3_loading", 384, 1.30f) {
             HeroWearMainScreen(
                 uiState = state,
-                onRefresh = {}, onToggleUnit = {}, onNextDay = {},
-                onPreviousDay = {}, onResetToNow = {}, onRequestPermission = {}
+                onRefresh = {}, onToggleUnit = {},
+                onRequestPermission = {}
             )
         }
     }
@@ -411,8 +411,8 @@ class ComplianceLargeMaxFontHeroTest : WearComplianceHarness() {
         shootCompliance("large-round_font1.3_hero", 456, 1.30f) {
             HeroWearMainScreen(
                 uiState = stateFor(mildWeather, "Overland Park, Kansas"),
-                onRefresh = {}, onToggleUnit = {}, onNextDay = {},
-                onPreviousDay = {}, onResetToNow = {}, onRequestPermission = {}
+                onRefresh = {}, onToggleUnit = {},
+                onRequestPermission = {}
             )
         }
     }
