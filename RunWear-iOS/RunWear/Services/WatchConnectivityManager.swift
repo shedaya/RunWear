@@ -13,6 +13,15 @@ class WatchConnectivityManager: NSObject, ObservableObject {
         super.init()
         loadLocalPreferences()
 
+        // RW-2: pull the fresh last-good record into the watch
+        // context on every store save.
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(widgetLastGoodDidSave),
+            name: .widgetLastGoodDidSave,
+            object: nil
+        )
+
         if WCSession.isSupported() {
             let session = WCSession.default
             session.delegate = self
@@ -47,14 +56,23 @@ class WatchConnectivityManager: NSObject, ObservableObject {
 
     // MARK: - Sync to Watch
 
+    /// RW-2: the latest widget snapshot's wire form, carried in
+    /// every application-context publish alongside the
+    /// preferences (updateApplicationContext replaces the whole
+    /// context, so the snapshot must ride every composition).
+    private var complicationSnapshotWire: [String: Any]?
+
     func syncPreferencesToWatch() {
         guard WCSession.default.activationState == .activated else { return }
 
-        let context: [String: Any] = [
+        var context: [String: Any] = [
             "genderPreference": genderPreference.rawValue,
             "temperatureUnit": temperatureUnit.rawValue,
             "comfortLevel": comfortLevel.rawValue
         ]
+        if let complicationSnapshotWire {
+            context[WatchComplicationSnapshot.wireKey] = complicationSnapshotWire
+        }
 
         do {
             try WCSession.default.updateApplicationContext(context)
@@ -63,22 +81,42 @@ class WatchConnectivityManager: NSObject, ObservableObject {
         }
     }
 
+    /// RW-2: pull the persisted last-good record into the watch
+    /// context as the complications' snapshot — the same
+    /// NOW-frame record the phone widget renders, over the
+    /// existing WatchConnectivity path (widget spec §2). The
+    /// manager PULLS from the store (on activation, on every
+    /// preference sync, and on every store save via
+    /// .widgetLastGoodDidSave): the view layer never pushes
+    /// anything watch-ward, and a committed pick is never sent
+    /// (RW-70 — the record exists only for the NOW frame).
+    func refreshComplicationSnapshot() {
+        if let record = WidgetLastGoodStore.load() {
+            complicationSnapshotWire = record.complicationSnapshot.wireDictionary
+        }
+        syncPreferencesToWatch()
+    }
+
+    @objc private func widgetLastGoodDidSave() {
+        refreshComplicationSnapshot()
+    }
+
     func updateGenderPreference(_ preference: GenderPreference) {
         genderPreference = preference
         saveLocalPreferences()
-        syncPreferencesToWatch()
+        refreshComplicationSnapshot()
     }
 
     func updateTemperatureUnit(_ unit: TemperatureUnit) {
         temperatureUnit = unit
         saveLocalPreferences()
-        syncPreferencesToWatch()
+        refreshComplicationSnapshot()
     }
 
     func updateComfortLevel(_ level: ComfortLevel) {
         comfortLevel = level
         saveLocalPreferences()
-        syncPreferencesToWatch()
+        refreshComplicationSnapshot()
     }
 }
 
@@ -87,7 +125,7 @@ class WatchConnectivityManager: NSObject, ObservableObject {
 extension WatchConnectivityManager: WCSessionDelegate {
     func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
         if activationState == .activated {
-            syncPreferencesToWatch()
+            refreshComplicationSnapshot()
         }
     }
 

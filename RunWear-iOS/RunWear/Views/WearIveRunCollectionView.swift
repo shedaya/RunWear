@@ -58,9 +58,12 @@ struct WearIveRunCollectionView: View {
     }
 
     private var chapters: [WearIveRunChapter] {
-        let unpinned = pinned.map { pin in
-            model.entries.filter { $0.id != pin.id }
-        } ?? model.entries
+        // RW-155: the lift is at DAY granularity (see
+        // WearIveRunCollection.unpinnedEntries) — lifting only
+        // the pinned entry left a same-day sibling session in the
+        // chapter, which then still presented the pinned day.
+        let unpinned = WearIveRunCollection.unpinnedEntries(
+            from: model.entries, pinned: pinned)
         return WearIveRunCollection.chapters(from: unpinned, filter: filter)
     }
 

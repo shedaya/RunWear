@@ -1,5 +1,6 @@
 import Foundation
 import WatchConnectivity
+import WidgetKit
 
 /// Manages Watch Connectivity for syncing preferences from iOS to watchOS
 class WatchConnectivityManager: NSObject, ObservableObject {
@@ -115,6 +116,16 @@ extension WatchConnectivityManager: WCSessionDelegate {
         if let levelRaw = context["comfortLevel"] as? Int,
            let level = ComfortLevel.fromStoredRawValue(levelRaw) {
             comfortLevel = level
+        }
+
+        // RW-2: the phone's complication snapshot (its
+        // WidgetLastGood record, pushed with every NOW-frame
+        // publish) lands in the shared store — newest-wins
+        // against the watch's own solves inside the store.
+        if let wire = context[WatchComplicationSnapshot.wireKey] as? [String: Any],
+           let snapshot = WatchComplicationSnapshot(wireDictionary: wire) {
+            WatchComplicationSnapshotStore.save(snapshot)
+            WidgetCenter.shared.reloadAllTimelines()
         }
 
         saveLocalPreferences()

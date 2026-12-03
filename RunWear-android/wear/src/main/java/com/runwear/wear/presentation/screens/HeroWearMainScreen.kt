@@ -79,9 +79,6 @@ fun HeroWearMainScreen(
     uiState: WearUiState,
     onRefresh: () -> Unit,
     onToggleUnit: () -> Unit,
-    onNextDay: () -> Unit,
-    onPreviousDay: () -> Unit,
-    onResetToNow: () -> Unit,
     onRequestPermission: () -> Unit
 ) {
     Box(

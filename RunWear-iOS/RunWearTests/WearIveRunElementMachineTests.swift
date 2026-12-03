@@ -1364,11 +1364,20 @@ final class WearIveRunSessionRuleTests: XCTestCase {
         XCTAssertTrue(home.contains("collectionModel.removeSessionEntry()"))
         // The collection pins the session entry and lifts it out
         // of the chapters.
+        // RE-PINNED for RW-155 (Dec 2026): the lift is no longer
+        // the entry-level `$0.id != pin.id` filter — that lift
+        // left a same-day sibling session in the chapter, which
+        // still presented the pinned day beneath the pin. The
+        // view now routes through the model's day-level rule
+        // (the whole pinned day at the pinned place leaves the
+        // chapter arithmetic); the intent of the original pin —
+        // the pinned entry can never duplicate into its chapter —
+        // is preserved and strengthened.
         let collection = try sourceFile("../RunWear/Views/WearIveRunCollectionView.swift")
         XCTAssertTrue(collection.contains("model.sessionEntry()"),
                       "the pin must be the current session's entry")
-        XCTAssertTrue(collection.contains("$0.id != pin.id"),
-                      "the pinned entry must be lifted out of the chapter arithmetic")
+        XCTAssertTrue(collection.contains("WearIveRunCollection.unpinnedEntries"),
+                      "RW-155: the pinned day at the pinned place must be lifted out of the chapter arithmetic")
         XCTAssertFalse(collection.contains("todaysEntries"),
                        "the date-keyed pin was the X-5 defect's other half")
         // Y-10: the recorded hero is the SERVED hero (the view

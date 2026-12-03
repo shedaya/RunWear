@@ -193,4 +193,109 @@ final class Gen5WidgetTests: XCTestCase {
         XCTAssertTrue(viewModel.contains("WidgetLastGoodStore.saveErrorCategory(.weather)"))
         XCTAssertTrue(viewModel.contains("WidgetLastGoodStore.saveErrorCategory(.location)"))
     }
+
+    // MARK: - RW-2: watch complication snapshot
+
+    private func complicationSnapshot(
+        savedAt: Date, celsius: Bool = false
+    ) -> WatchComplicationSnapshot {
+        WatchComplicationSnapshot(
+            adjustedFeelsLikeF: 62,
+            actualF: 64,
+            conditionText: "Partly Cloudy",
+            windMph: 8,
+            topItemName: "Tee",
+            bottomItemName: "Shorts",
+            locationName: "New York",
+            unitIsCelsius: celsius,
+            savedAt: savedAt
+        )
+    }
+
+    func testComplicationSnapshotRoundTripsThroughTheStore() {
+        let defaults = UserDefaults(suiteName: "RW2ComplicationTests")!
+        defaults.removePersistentDomain(forName: "RW2ComplicationTests")
+        let saved = complicationSnapshot(savedAt: Date(timeIntervalSince1970: 1_764_000_000))
+        WatchComplicationSnapshotStore.save(saved, defaults: defaults)
+        XCTAssertEqual(WatchComplicationSnapshotStore.load(defaults: defaults), saved)
+        defaults.removePersistentDomain(forName: "RW2ComplicationTests")
+    }
+
+    func testComplicationStoreIsNewestWins() {
+        let defaults = UserDefaults(suiteName: "RW2ComplicationTests")!
+        defaults.removePersistentDomain(forName: "RW2ComplicationTests")
+        let newer = complicationSnapshot(savedAt: Date(timeIntervalSince1970: 1_764_003_600))
+        let older = complicationSnapshot(savedAt: Date(timeIntervalSince1970: 1_764_000_000))
+        WatchComplicationSnapshotStore.save(newer, defaults: defaults)
+        WatchComplicationSnapshotStore.save(older, defaults: defaults)
+        XCTAssertEqual(WatchComplicationSnapshotStore.load(defaults: defaults), newer,
+                       "a stale phone context must never overwrite the watch's fresher solve")
+        defaults.removePersistentDomain(forName: "RW2ComplicationTests")
+    }
+
+    func testComplicationSnapshotWireRoundTrip() {
+        let snapshot = complicationSnapshot(savedAt: Date(timeIntervalSince1970: 1_764_000_000))
+        XCTAssertEqual(
+            WatchComplicationSnapshot(wireDictionary: snapshot.wireDictionary), snapshot)
+        XCTAssertNil(WatchComplicationSnapshot(wireDictionary: ["topItemName": "Tee"]),
+                     "a partial wire payload decodes to nothing, never a half-snapshot")
+    }
+
+    func testComplicationSnapshotRenderingMatchesThePhoneWidgetFormat() {
+        let imperial = complicationSnapshot(savedAt: Date())
+        XCTAssertEqual(imperial.heroText, "62°F")
+        XCTAssertEqual(imperial.supportingLine, "Actual 64°F · Wind 8 mph · Partly Cloudy")
+        XCTAssertEqual(imperial.inlineText, "62°F Tee")
+        let metric = complicationSnapshot(savedAt: Date(), celsius: true)
+        XCTAssertEqual(metric.heroText, "17°C")
+        XCTAssertEqual(metric.supportingLine, "Actual 18°C · Wind 8 mph · Partly Cloudy")
+    }
+
+    func testComplicationWidgetOffersTheSpecFamilies() throws {
+        let widget = try sourceFile("../RunWearWatchWidgets/RunWearWatchWidgets.swift")
+        XCTAssertTrue(widget.contains(".accessoryCircular"))
+        XCTAssertTrue(widget.contains(".accessoryRectangular"))
+        XCTAssertTrue(widget.contains(".accessoryInline"))
+        XCTAssertTrue(widget.contains("WatchComplicationSnapshotStore.load()"),
+                      "the extension renders the shared snapshot — it does not fetch or solve")
+    }
+
+    func testComplicationSnapshotConversionAndSaveAnnouncement() {
+        // The phone record converts field-for-field (the
+        // complication renders the phone widget's own truth).
+        let source = record(savedAt: Date(timeIntervalSince1970: 1_764_000_000))
+        let snapshot = source.complicationSnapshot
+        XCTAssertEqual(snapshot.adjustedFeelsLikeF, 41)
+        XCTAssertEqual(snapshot.actualF, 38)
+        XCTAssertEqual(snapshot.conditionText, "Clear")
+        XCTAssertEqual(snapshot.windMph, 8)
+        XCTAssertEqual(snapshot.topItemName, "Long Sleeve Shirt")
+        XCTAssertEqual(snapshot.bottomItemName, "Tights")
+        XCTAssertEqual(snapshot.unitIsCelsius, false)
+        XCTAssertEqual(snapshot.savedAt, source.savedAt)
+
+        // A store save announces itself in-process — the pull
+        // trigger the phone's watch manager observes.
+        let defaults = UserDefaults(suiteName: "RW2ComplicationTests")!
+        defaults.removePersistentDomain(forName: "RW2ComplicationTests")
+        let posted = expectation(forNotification: .widgetLastGoodDidSave, object: nil)
+        WidgetLastGoodStore.save(source, to: defaults)
+        wait(for: [posted], timeout: 2)
+        defaults.removePersistentDomain(forName: "RW2ComplicationTests")
+    }
+
+    func testComplicationSnapshotPublishSeats() throws {
+        let phoneManager = try sourceFile("../RunWear/Services/WatchConnectivityManager.swift")
+        XCTAssertTrue(phoneManager.contains("refreshComplicationSnapshot"),
+                      "the phone pulls its widget record into the watch context")
+        XCTAssertTrue(phoneManager.contains("WidgetLastGoodStore.load()"),
+                      "the pull reads the persisted NOW-frame record — the view layer never pushes")
+        XCTAssertTrue(phoneManager.contains("WatchComplicationSnapshot.wireKey"))
+        let watchManager = try sourceFile("../RunWearWatch/WatchConnectivityManager.swift")
+        XCTAssertTrue(watchManager.contains("WatchComplicationSnapshotStore.save"),
+                      "the watch stores the pushed snapshot for its complications")
+        let watchViewModel = try sourceFile("../RunWearWatch/WatchViewModel.swift")
+        XCTAssertTrue(watchViewModel.contains("publishComplicationSnapshot"),
+                      "the watch publishes its own solve to the same store")
+    }
 }

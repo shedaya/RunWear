@@ -19,7 +19,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.toKotlinLocalDateTime
-import java.time.LocalDate
 import java.time.LocalDateTime
 import javax.inject.Inject
 
@@ -159,22 +158,14 @@ class WearViewModel @Inject constructor(
         fetchWeather()
     }
 
-    fun goToNextDay() {
-        val newDateTime = _uiState.value.selectedDateTime.plusDays(1)
-        if (newDateTime.toLocalDate() <= LocalDate.now().plusDays(6)) {
-            setDateTime(newDateTime)
-        }
-    }
-
-    fun goToPreviousDay() {
-        val prev = _uiState.value.selectedDateTime.minusDays(1)
-        val now = LocalDateTime.now()
-        setDateTime(if (prev.isAfter(now.minusHours(1))) prev else now)
-    }
-
-    fun resetToNow() {
-        setDateTime(LocalDateTime.now())
-    }
+    // RW-7.6 (P-4) closure: the day-stepper functions
+    // (goToNextDay / goToPreviousDay / resetToNow) and the
+    // screen callbacks that carried them are REMOVED — no
+    // control on any watch surface ever invoked them (the watch
+    // is in-the-moment by design, RW-70), so the wiring was dead
+    // weight that read as a feature. setDateTime stays: it is
+    // the state seam the picker-closure evidence drives, not a
+    // browsing control.
 
     fun toggleUnit() {
         viewModelScope.launch {

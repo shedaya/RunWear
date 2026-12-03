@@ -738,6 +738,34 @@ enum WearIveRunCollection {
         }
     }
 
+    /// RW-155: the entries the chapter arithmetic runs on, with
+    /// the pinned entry lifted out — at DAY granularity, not
+    /// entry granularity. The session rule allows more than one
+    /// settled session on the same day at the same place (a
+    /// morning run and an evening run), and the pre-fix lift
+    /// removed only the pinned ENTRY: the same-day sibling stayed
+    /// in the chapter, so the chapter still presented the pinned
+    /// day directly beneath the pinned card (the recorded Kansas
+    /// City symptom — TODAY card over a chapter reading "2 days ·
+    /// Nov 10–11" whose Nov 11 was the pinned day itself). The
+    /// pinned day at the pinned place is presented ENTIRELY by
+    /// the pin; the pin's own day detail still derives from the
+    /// full entry set, so a same-day sibling session stays
+    /// reachable there. Same day at ANOTHER place, and other days
+    /// at the pinned place, are untouched. A nil pin lifts
+    /// nothing.
+    static func unpinnedEntries(
+        from entries: [WearIveRunEntry],
+        pinned: WearIveRunEntry?,
+        calendar: Calendar = .current
+    ) -> [WearIveRunEntry] {
+        guard let pinned else { return entries }
+        return entries.filter { entry in
+            !(entry.placeKey == pinned.placeKey
+                && calendar.isDate(entry.dayStart, inSameDayAs: pinned.dayStart))
+        }
+    }
+
     /// Chapters for a filter: entries are filtered FIRST, then
     /// grouped — covers, counts, spans, and ranges all recompute
     /// from the admitted entries. Chapters order by their NEWEST

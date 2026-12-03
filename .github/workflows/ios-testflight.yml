@@ -10,10 +10,13 @@
 #   on macos-15 (Xcode 16, the toolchain Kotlin 2.2.21 supports) and
 #   handed over as an artifact, because this archive job must stay on
 #   the current SDK (see Toolchain below).
-# - Three provisioning profiles (GEN-5 added the widget target):
+# - Four provisioning profiles (GEN-5 added the widget target;
+#   RW-2 added the watch complication extension):
 #     com.uptimeventures.runwear             -> RunWear App Store
 #     com.uptimeventures.runwear.watchkitapp -> RunWear Watch App Store
 #     com.uptimeventures.runwear.widgets     -> RunWear Widget App Store
+#     com.uptimeventures.runwear.watchkitapp.widgets
+#                                          -> RunWear Watch Widget App Store
 #   Profiles are FETCHED from App Store Connect at archive time
 #   (scripts/asc/asc_fetch_profiles.py), not read from secrets:
 #   the app profile was re-issued when the App Group capability
@@ -153,6 +156,7 @@ jobs:
       BUNDLE_ID: com.uptimeventures.runwear
       WATCH_BUNDLE_ID: com.uptimeventures.runwear.watchkitapp
       WIDGET_BUNDLE_ID: com.uptimeventures.runwear.widgets
+      WATCH_WIDGET_BUNDLE_ID: com.uptimeventures.runwear.watchkitapp.widgets
       SCHEME: RunWear
       PROJECT: RunWear-iOS/RunWear.xcodeproj
       # Provisioning profile names — must match the portal-created
@@ -160,6 +164,7 @@ jobs:
       PROFILE_NAME_APP: RunWear App Store
       PROFILE_NAME_WATCH: RunWear Watch App Store
       PROFILE_NAME_WIDGET: RunWear Widget App Store
+      PROFILE_NAME_WATCH_WIDGET: RunWear Watch Widget App Store
 
     steps:
       - name: Check out the exact commit to ship
@@ -192,7 +197,7 @@ jobs:
           p12-password: ${{ secrets.P12_PASSWORD }}
           keychain-password: ${{ env.KEYCHAIN_PASSWORD }}
 
-      - name: Fetch the provisioning profiles from App Store Connect (app, watch, widget)
+      - name: Fetch the provisioning profiles from App Store Connect (app, watch, widget, watch widget)
         env:
           ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
         run: |
@@ -210,9 +215,9 @@ jobs:
           export ASC_KEY_ID="${{ secrets.ASC_API_KEY_ID }}"
           export ASC_ISSUER_ID="${{ secrets.ASC_API_ISSUER_ID }}"
           python3 scripts/asc/asc_fetch_profiles.py "$RUNNER_TEMP/profiles" \
-            "$PROFILE_NAME_APP" "$PROFILE_NAME_WATCH" "$PROFILE_NAME_WIDGET"
+            "$PROFILE_NAME_APP" "$PROFILE_NAME_WATCH" "$PROFILE_NAME_WIDGET" "$PROFILE_NAME_WATCH_WIDGET"
 
-      - name: Install the App Store provisioning profiles (app, watch, widget)
+      - name: Install the App Store provisioning profiles (app, watch, widget, watch widget)
         run: |
           set -euo pipefail
           # Modern Xcode (16+, the runner default) reads profiles
@@ -258,6 +263,7 @@ jobs:
           install_profile_file "$RUNNER_TEMP/profiles/$PROFILE_NAME_APP.mobileprovision" "$PROFILE_NAME_APP"
           install_profile_file "$RUNNER_TEMP/profiles/$PROFILE_NAME_WATCH.mobileprovision" "$PROFILE_NAME_WATCH"
           install_profile_file "$RUNNER_TEMP/profiles/$PROFILE_NAME_WIDGET.mobileprovision" "$PROFILE_NAME_WIDGET"
+          install_profile_file "$RUNNER_TEMP/profiles/$PROFILE_NAME_WATCH_WIDGET.mobileprovision" "$PROFILE_NAME_WATCH_WIDGET"
 
       - name: Write the App Store Connect API key for altool
         env:
@@ -319,6 +325,8 @@ jobs:
               <string>${PROFILE_NAME_WATCH}</string>
               <key>${WIDGET_BUNDLE_ID}</key>
               <string>${PROFILE_NAME_WIDGET}</string>
+              <key>${WATCH_WIDGET_BUNDLE_ID}</key>
+              <string>${PROFILE_NAME_WATCH_WIDGET}</string>
             </dict>
           </dict>
           </plist>

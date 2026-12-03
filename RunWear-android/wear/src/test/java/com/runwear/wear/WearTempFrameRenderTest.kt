@@ -67,8 +67,8 @@ class WearTempFrameRenderTest {
             RunWearWatchTheme {
                 HeroWearMainScreen(
                     uiState = state,
-                    onRefresh = {}, onToggleUnit = {}, onNextDay = {},
-                    onPreviousDay = {}, onResetToNow = {}, onRequestPermission = {}
+                    onRefresh = {}, onToggleUnit = {},
+                    onRequestPermission = {}
                 )
             }
         }

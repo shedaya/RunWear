@@ -1,5 +1,12 @@
 import Foundation
 
+extension Notification.Name {
+    /// Posted in-process after every WidgetLastGoodStore.save
+    /// (RW-2): the phone's WatchConnectivity manager observes it
+    /// and pulls the fresh record into the watch context.
+    static let widgetLastGoodDidSave = Notification.Name("com.runwear.widgetLastGoodDidSave")
+}
+
 // MARK: - Widget last-good (GEN-5, Addendum 7 — RW-10)
 //
 // The iOS counterpart of Android's WidgetLastGoodStore pattern:
@@ -16,6 +23,9 @@ import Foundation
 // This file is membered into THREE targets: the app (writer),
 // the widget extension (reader), and the tests (pins). It must
 // stay free of app-only dependencies (no engine, no SwiftUI).
+// RW-2: the complicationSnapshot conversion below references
+// WatchComplicationSnapshot, which is co-membered into every
+// target this file is in.
 
 /// The persisted record. All temperatures are Fahrenheit (the
 /// app's canonical frame); the unit preference at save time is
@@ -164,6 +174,29 @@ enum WidgetErrorCategory: String, Codable {
 /// The App Group store. Reads are total: a missing or corrupt
 /// payload reads as "no record", never a crash (Android's
 /// fromEntries rule).
+extension WidgetLastGood {
+    /// RW-2: this record as the watch complication snapshot —
+    /// the same NOW-frame truth, in the complication store's
+    /// shape. The conversion lives here so the phone's
+    /// WatchConnectivity manager can pull the record without
+    /// the view layer (or the manager) ever touching a
+    /// selection: this record only ever exists for the NOW
+    /// frame (persistWidgetLastGoodIfNow is its only writer).
+    var complicationSnapshot: WatchComplicationSnapshot {
+        WatchComplicationSnapshot(
+            adjustedFeelsLikeF: feelsLikeF,
+            actualF: temperatureF,
+            conditionText: conditionText,
+            windMph: windMph,
+            topItemName: topBaseName,
+            bottomItemName: bottomName,
+            locationName: locationName,
+            unitIsCelsius: unitIsCelsius,
+            savedAt: savedAt
+        )
+    }
+}
+
 enum WidgetLastGoodStore {
     static let appGroupIdentifier = "group.com.uptimeventures.runwear"
     static let recordKey = "widgetLastGood.v1"
@@ -176,6 +209,12 @@ enum WidgetLastGoodStore {
     static func save(_ record: WidgetLastGood, to defaults: UserDefaults? = defaults()) {
         guard let defaults, let data = try? JSONEncoder().encode(record) else { return }
         defaults.set(data, forKey: recordKey)
+        // RW-2: announce the save in-process — the phone's
+        // WatchConnectivity manager pulls the fresh record into
+        // the watch context itself (the pull keeps the view
+        // layer out of the watch path entirely; see the
+        // manager's refreshComplicationSnapshot).
+        NotificationCenter.default.post(name: .widgetLastGoodDidSave, object: nil)
     }
 
     static func load(from defaults: UserDefaults? = defaults()) -> WidgetLastGood? {
