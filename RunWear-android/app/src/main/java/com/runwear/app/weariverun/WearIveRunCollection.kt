@@ -268,6 +268,32 @@ object WearIveRunCollectionLogic {
             .minByOrNull { it.place }
     }
 
+    /**
+     * RW-155: the entries the chapter list runs on, with the
+     * pinned entry lifted out — at DAY granularity, not entry
+     * granularity. The session rule allows more than one settled
+     * session on the same day at the same place, and the pre-fix
+     * lift removed only the pinned ENTRY (by identity): the
+     * same-day sibling stayed in the chapter, so the chapter
+     * still presented the pinned day directly beneath the pinned
+     * TODAY card (the recorded Kansas City symptom). The pinned
+     * day at the pinned place is presented ENTIRELY by the pin;
+     * the day detail still derives from the full entry set, so a
+     * same-day sibling session stays reachable there. Same day
+     * at ANOTHER place, and other days at the pinned place, are
+     * untouched. A null pin lifts nothing. (iOS pins the
+     * identical rule in WearIveRunCollection.unpinnedEntries.)
+     */
+    fun unpinnedEntries(
+        entries: List<WearIveRunDayEntry>,
+        pinned: WearIveRunDayEntry?
+    ): List<WearIveRunDayEntry> {
+        if (pinned == null) return entries
+        return entries.filterNot {
+            it.date == pinned.date && it.place == pinned.place
+        }
+    }
+
     /** A maximal run of consecutive calendar days at one place. */
     data class Stay(val days: List<WearIveRunDayEntry>) {
         val start: LocalDate get() = days.minOf { it.date }

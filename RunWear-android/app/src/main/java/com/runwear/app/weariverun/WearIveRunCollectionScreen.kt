@@ -168,17 +168,16 @@ fun WearIveRunCollectionScreen(
         }
     }
     val listChapters = remember(entries, filter, pinnedTodayEntry) {
-        // GEN-5 (FA-35): the exclusion follows the PIN — an entry
-        // is kept out of the chapter list only while it is
+        // GEN-5 (FA-35): the exclusion follows the PIN — entries
+        // are kept out of the chapter list only while the pin is
         // actually pinned above it; when the filter unpins it,
-        // the entry belongs to its chapter again.
-        val rest = if (pinnedTodayEntry != null) {
-            entries.filterNot {
-                WearIveRunCollectionLogic.sameIdentity(it, pinnedTodayEntry)
-            }
-        } else {
-            entries
-        }
+        // its day belongs to its chapter again.
+        // RW-155: the lift is at DAY granularity (see
+        // WearIveRunCollectionLogic.unpinnedEntries) — lifting
+        // only the pinned entry left a same-day sibling session
+        // in the chapter, which then still presented the pinned
+        // day under the TODAY card.
+        val rest = WearIveRunCollectionLogic.unpinnedEntries(entries, pinnedTodayEntry)
         WearIveRunCollectionLogic.chapters(rest, filter)
     }
 

@@ -152,4 +152,54 @@ class RecentLocationsLogicTest {
         val restored = com.runwear.app.ui.screens.RecentLocationsLogic.restore(removed, r("B"), 1)
         assertEquals(listOf("A", "B", "C"), restored.map { it.name })
     }
+
+    // RW-155: the pinned-day lift is at day granularity (the iOS
+    // lane pins the identical rule in RW26Phase2Tests).
+
+    private fun sessionEntry(
+        date: String,
+        place: String,
+        session: String,
+        settled: Long
+    ) = WearIveRunDayEntry(
+        date = LocalDate.parse(date),
+        place = place,
+        feelsLikeF = 50.0,
+        conditionLabel = "Clear",
+        isSnowing = false,
+        isRaining = false,
+        items = listOf("Tee", "Shorts"),
+        heroRef = null,
+        sessionId = session,
+        settledAtMillis = settled
+    )
+
+    @Test
+    fun `RW-155 unpinned entries lift the whole pinned day at the pinned place`() {
+        // The recorded Kansas City shape: two settled sessions on
+        // the pinned day at the pinned place, one entry the day
+        // before at the same place, one the same day elsewhere.
+        val pin = sessionEntry("2026-11-11", "Kansas City", "s-pin", settled = 200)
+        val sibling = sessionEntry("2026-11-11", "Kansas City", "s-sibling", settled = 100)
+        val yesterday = sessionEntry("2026-11-10", "Kansas City", "s-yday", settled = 50)
+        val elsewhere = sessionEntry("2026-11-11", "New York", "s-nyc", settled = 150)
+        val all = listOf(pin, sibling, yesterday, elsewhere)
+
+        val unpinned = WearIveRunCollectionLogic.unpinnedEntries(all, pin)
+        assertEquals(setOf("s-yday", "s-nyc"), unpinned.map { it.sessionId }.toSet())
+
+        val chapters = WearIveRunCollectionLogic.chapters(unpinned)
+        val kansasCity = chapters.first { it.place == "Kansas City" }
+        assertEquals(1, kansasCity.dayCount)
+        assertEquals("s-yday", kansasCity.days.first().sessionId)
+        val newYork = chapters.first { it.place == "New York" }
+        assertEquals(1, newYork.dayCount)
+    }
+
+    @Test
+    fun `RW-155 null pin lifts nothing`() {
+        val a = sessionEntry("2026-11-11", "Kansas City", "s-a", settled = 1)
+        val b = sessionEntry("2026-11-11", "Kansas City", "s-b", settled = 2)
+        assertEquals(listOf(a, b), WearIveRunCollectionLogic.unpinnedEntries(listOf(a, b), null))
+    }
 }

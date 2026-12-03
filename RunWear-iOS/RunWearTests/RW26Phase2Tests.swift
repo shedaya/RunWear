@@ -787,4 +787,57 @@ final class RW26Phase2Tests: XCTestCase {
         XCTAssertLessThan(contrast("175E4C", AppTheme.sheetDarkHex), 3.0,
                           "pre-fix seed pine icon on the dark sheet was 2.19:1")
     }
+
+    // MARK: - RW-155: the pinned-day lift is at day granularity
+
+    private func sessionEntry(
+        _ date: Date, place: String, session: String, feels: Double = 50
+    ) -> WearIveRunEntry {
+        WearIveRunEntry(
+            dayStart: utcCalendar.startOfDay(for: date),
+            placeName: place,
+            feelsLikeF: feels,
+            actualF: feels + 2,
+            condition: "Clear",
+            itemNames: ["Tee", "Shorts"],
+            itemKeys: ["tee", "shorts"],
+            heroImageReference: "hero-\(session)",
+            sessionID: session
+        )
+    }
+
+    func testRW155UnpinnedEntriesLiftTheWholePinnedDayAtThePinnedPlace() {
+        // The recorded Kansas City shape: two settled sessions on
+        // the pinned day at the pinned place (the session rule
+        // allows both), one entry the day before at the same
+        // place, and one entry the same day at another place.
+        let pin = sessionEntry(day(2026, 11, 11), place: "Kansas City", session: "s-pin")
+        let sibling = sessionEntry(day(2026, 11, 11), place: "Kansas City", session: "s-sibling")
+        let yesterday = sessionEntry(day(2026, 11, 10), place: "Kansas City", session: "s-yday")
+        let elsewhere = sessionEntry(day(2026, 11, 11), place: "New York", session: "s-nyc")
+        let all = [pin, sibling, yesterday, elsewhere]
+
+        let unpinned = WearIveRunCollection.unpinnedEntries(
+            from: all, pinned: pin, calendar: utcCalendar)
+        XCTAssertEqual(Set(unpinned.map(\.sessionID)), ["s-yday", "s-nyc"],
+                       "the pinned day at the pinned place leaves the chapter arithmetic entire — the pinned entry AND its same-day sibling")
+
+        let chapters = WearIveRunCollection.chapters(
+            from: unpinned, filter: .all, calendar: utcCalendar)
+        let kansasCity = chapters.first { $0.placeName == "Kansas City" }
+        XCTAssertEqual(kansasCity?.dayCount, 1,
+                       "the Kansas City chapter presents Nov 10 only — Nov 11 is the pin's day")
+        XCTAssertEqual(kansasCity?.entries.first?.sessionID, "s-yday")
+        let newYork = chapters.first { $0.placeName == "New York" }
+        XCTAssertEqual(newYork?.dayCount, 1,
+                       "the same day at another place is untouched")
+    }
+
+    func testRW155NilPinLiftsNothing() {
+        let a = sessionEntry(day(2026, 11, 11), place: "Kansas City", session: "s-a")
+        let b = sessionEntry(day(2026, 11, 11), place: "Kansas City", session: "s-b")
+        XCTAssertEqual(
+            WearIveRunCollection.unpinnedEntries(from: [a, b], pinned: nil, calendar: utcCalendar),
+            [a, b])
+    }
 }
