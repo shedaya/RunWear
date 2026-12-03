@@ -203,4 +203,7 @@ dependencies {
     // instrumented path (see the lane report).
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
+    // Emulator QA walkthrough (STUDIO-QA-EMULATOR-1): UiAutomator drives
+    // the real app + widget host on an emulator in CI.
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
 }
