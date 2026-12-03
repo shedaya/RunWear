@@ -758,9 +758,6 @@ class WeatherViewModel: ObservableObject {
         WidgetLastGoodStore.save(record)
         WidgetLastGoodStore.clearErrorCategory()
         WidgetCenter.shared.reloadTimelines(ofKind: "RunWearWidget")
-        // RW-2: the same snapshot rides to the watch
-        // complications over WatchConnectivity.
-        WatchConnectivityManager.shared.publishWidgetSnapshot(record)
     }
 
     /// The hourly snapshot for a location-local day/hour, by the

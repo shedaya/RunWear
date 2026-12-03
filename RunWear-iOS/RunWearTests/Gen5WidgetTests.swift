@@ -260,10 +260,36 @@ final class Gen5WidgetTests: XCTestCase {
                       "the extension renders the shared snapshot — it does not fetch or solve")
     }
 
+    func testComplicationSnapshotConversionAndSaveAnnouncement() {
+        // The phone record converts field-for-field (the
+        // complication renders the phone widget's own truth).
+        let source = record(savedAt: Date(timeIntervalSince1970: 1_764_000_000))
+        let snapshot = source.complicationSnapshot
+        XCTAssertEqual(snapshot.adjustedFeelsLikeF, 41)
+        XCTAssertEqual(snapshot.actualF, 38)
+        XCTAssertEqual(snapshot.conditionText, "Clear")
+        XCTAssertEqual(snapshot.windMph, 8)
+        XCTAssertEqual(snapshot.topItemName, "Long Sleeve Shirt")
+        XCTAssertEqual(snapshot.bottomItemName, "Tights")
+        XCTAssertEqual(snapshot.unitIsCelsius, false)
+        XCTAssertEqual(snapshot.savedAt, source.savedAt)
+
+        // A store save announces itself in-process — the pull
+        // trigger the phone's watch manager observes.
+        let defaults = UserDefaults(suiteName: "RW2ComplicationTests")!
+        defaults.removePersistentDomain(forName: "RW2ComplicationTests")
+        let posted = expectation(forNotification: .widgetLastGoodDidSave, object: nil)
+        WidgetLastGoodStore.save(source, to: defaults)
+        wait(for: [posted], timeout: 2)
+        defaults.removePersistentDomain(forName: "RW2ComplicationTests")
+    }
+
     func testComplicationSnapshotPublishSeats() throws {
         let phoneManager = try sourceFile("../RunWear/Services/WatchConnectivityManager.swift")
-        XCTAssertTrue(phoneManager.contains("publishWidgetSnapshot"),
-                      "the phone pushes its widget record to the watch")
+        XCTAssertTrue(phoneManager.contains("refreshComplicationSnapshot"),
+                      "the phone pulls its widget record into the watch context")
+        XCTAssertTrue(phoneManager.contains("WidgetLastGoodStore.load()"),
+                      "the pull reads the persisted NOW-frame record — the view layer never pushes")
         XCTAssertTrue(phoneManager.contains("WatchComplicationSnapshot.wireKey"))
         let watchManager = try sourceFile("../RunWearWatch/WatchConnectivityManager.swift")
         XCTAssertTrue(watchManager.contains("WatchComplicationSnapshotStore.save"),

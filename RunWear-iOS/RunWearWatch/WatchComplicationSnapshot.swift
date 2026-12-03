@@ -9,9 +9,13 @@ import Foundation
 // for the wrist.
 //
 // Two writers, one store, newest-wins by `savedAt`:
-//   - the PHONE app pushes its WidgetLastGood record over the
-//     existing WatchConnectivity application context whenever it
-//     publishes a new NOW-frame record (the literal spec path);
+//   - the PHONE's WatchConnectivity manager pulls its
+//     WidgetLastGood record (converted in WidgetLastGood.swift)
+//     into the application context on activation, on preference
+//     syncs, and on every store save — the same NOW-frame
+//     record the phone widget renders, over the existing
+//     WatchConnectivity path (the literal spec path; the view
+//     layer never pushes anything watch-ward, RW-70);
 //   - the WATCH app publishes its own NOW solve (RW-23 frame:
 //     comfort-adjusted feels-like keyed recommendation) whenever
 //     it fetches or re-derives one, so the complication stays
