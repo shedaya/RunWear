@@ -87,6 +87,13 @@ def probe():
     for name in (WATCH_PROFILE, WATCH_WIDGET_PROFILE):
         p = find_profile(name)
         print(f"profile '{name}':", "PRESENT " + p["id"] if p else "ABSENT")
+    # CONTROL (2026-12-03 follow-on): the APP bundle ID has carried
+    # this group since GEN-5. Reading its assignments with the same
+    # call distinguishes "watch IDs genuinely unassigned" from
+    # "this API key cannot read the relationship at all".
+    if APP_BUNDLE in bids:
+        print(f"CONTROL {APP_BUNDLE} group assignments:",
+              group_assignments(bids[APP_BUNDLE]["id"]))
 
 def ensure_bundle_id(identifier, name):
     bids = bundle_ids()
