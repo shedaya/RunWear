@@ -393,6 +393,36 @@
             animation: pullRefreshSpin 1s linear infinite;
         }
 
+        /* ========== REFRESH BANNER (RW-7.7) ========== */
+        /* A failed refresh with last-good content on screen: the
+           content stays, the failure rides above it as a slim
+           banner — never a full-screen error over good data. */
+        .refresh-banner {
+            position: sticky;
+            top: 0;
+            z-index: 900;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 10px 16px;
+            background: var(--bg-card);
+            color: var(--text-primary);
+            border-bottom: 1px solid var(--border, rgba(0,0,0,0.12));
+            font-size: 14px;
+        }
+
+        .refresh-banner button {
+            flex: none;
+            padding: 6px 14px;
+            border-radius: 999px;
+            border: 1px solid var(--border, rgba(0,0,0,0.2));
+            background: transparent;
+            color: var(--text-primary);
+            font-size: 13px;
+            cursor: pointer;
+        }
+
         /* ========== WEATHER PILLS EXPANDED ========== */
         .weather-pills-container {
             position: relative;
@@ -4480,9 +4510,15 @@ MOOD: ${getMoodDesc(tempBracket)}`;
             // v3.14: Build outfit description from actual recommendation items
             let outfitDesc;
             if (outfit && outfit.items && outfit.items.length > 0) {
-                // Filter out non-visible items (sunscreen, reflective gear)
+                // Filter out non-visible items (sunscreen). Reflective gear is
+                // slot-aware (2026-10-30, Sol's ruling; ported to the train
+                // Dec 2026 with RW-3): it is a monetized engine item whose
+                // photos stay, so keep it in NIGHT prompts (the pool can
+                // replenish vest images); it stays filtered for
+                // DAWN/DUSK/MIDDAY (dawn exception: no hi-vis at dawn).
                 const visibleItems = outfit.items.filter(item =>
-                    item.name !== 'Sunscreen (SPF 30+)' && item.name !== 'Reflective Gear'
+                    item.name !== 'Sunscreen (SPF 30+)' &&
+                    (item.name !== 'Reflective Gear' || time === 'NIGHT')
                 );
                 outfitDesc = visibleItems.map(item => item.name.toLowerCase()).join(', ');
             } else {
@@ -5740,8 +5776,17 @@ Get your personalized running outfit at runwear.ai`;
         // ============ RENDER ============
         function render() {
             const app = document.getElementById('app');
-            
-            if (state.loading) {
+
+            // RW-7.7 (P-3): content wins. Once a recommendation is
+            // on screen, a refresh must never replace it with the
+            // skeleton, and a failed refresh must never replace it
+            // with a full-screen error — the natives keep last-good
+            // visible and surface the failure inline (below). The
+            // skeleton and the error screens are for the
+            // no-content case only.
+            const hasContent = !!(state.weather && state.outfit);
+
+            if (state.loading && !hasContent) {
                 app.innerHTML = `
                     <!-- Pull to Refresh Indicator -->
                     <div class="pull-refresh-indicator">
@@ -5778,7 +5823,7 @@ Get your personalized running outfit at runwear.ai`;
                 return;
             }
             
-            if (state.error) {
+            if (state.error && !hasContent) {
                 // Check if it's a location-related error
                 const isLocationError = state.errorCode === 'PERMISSION_DENIED' || 
                                         state.errorCode === 'POSITION_UNAVAILABLE' || 
@@ -5886,6 +5931,13 @@ Get your personalized running outfit at runwear.ai`;
             const refreshSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>`;
 
             app.innerHTML = `
+                ${state.error ? `
+                <!-- RW-7.7: a failed refresh over last-good content
+                     surfaces as a banner, not a screen takeover. -->
+                <div class="refresh-banner">
+                    <span>Couldn't refresh — showing your last update.</span>
+                    <button onclick="loadWeather()">Try Again</button>
+                </div>` : ''}
                 <!-- HERO SECTION -->
                 <div class="hero">
                     <div class="hero-image-container">
