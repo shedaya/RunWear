@@ -20,6 +20,7 @@ on:
           - attach
           - packet-read
           - packet-apply
+          - rc-audit
         default: verify
         required: true
       version:
@@ -62,3 +63,30 @@ jobs:
         if: inputs.task == 'packet-apply'
         working-directory: scripts/asc
         run: python3 asc_packet.py apply "${{ inputs.build }}"
+      - name: RevenueCat offerings audit (read-only, public SDK keys)
+        if: inputs.task == 'rc-audit'
+        run: |
+          set -u
+          probe() {
+            label="$1"; key="$2"; platform="$3"
+            uid="rc-audit-20261204-$(cat /proc/sys/kernel/random/uuid)"
+            echo "===== $label ====="
+            echo "platform=$platform app_user_id=$uid"
+            echo "--- GET /v1/subscribers/{id}/offerings ---"
+            curl -s -w "\nHTTP_STATUS:%{http_code}\n" \
+              -H "Authorization: Bearer $key" \
+              -H "X-Platform: $platform" \
+              -H "Content-Type: application/json" \
+              "https://api.revenuecat.com/v1/subscribers/$uid/offerings"
+            echo "--- GET /v1/subscribers/{id} ---"
+            curl -s -w "\nHTTP_STATUS:%{http_code}\n" \
+              -H "Authorization: Bearer $key" \
+              -H "X-Platform: $platform" \
+              -H "Content-Type: application/json" \
+              "https://api.revenuecat.com/v1/subscribers/$uid"
+            echo "===== END $label ====="
+          }
+          probe "RunWear iOS" "appl_UEECNwJOFHXpDkMQTPYFUkAoBTY" "ios"
+          probe "RunWear Android" "goog_LthAStLlEEDKjajSIfKzjuyOCUj" "android"
+          probe "JetGuide iOS" "appl_jnxpgkIOBssmAevaFktNMHGEylJ" "ios"
+          probe "JetGuide Android" "goog_HHErNJOfsPtfQXODlMVhQENIsYD" "android"
