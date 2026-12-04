@@ -21,6 +21,7 @@ on:
           - packet-read
           - packet-apply
           - rc-audit
+          - sales5
         default: verify
         required: true
       version:
@@ -90,3 +91,7 @@ jobs:
           probe "RunWear Android" "goog_LthAStLlEEDKjajSIfKzjuyOCUj" "android"
           probe "JetGuide iOS" "appl_jnxpgkIOBssmAevaFktNMHGEylJ" "ios"
           probe "JetGuide Android" "goog_HHErNJOfsPtfQXODlMVhQENIsYD" "android"
+      - name: Sales reports with vendor number (read-only)
+        if: inputs.task == 'sales5'
+        working-directory: scripts/asc
+        run: python3 asc_sales_reports.py
