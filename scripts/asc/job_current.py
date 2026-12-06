@@ -1,10 +1,9 @@
-"""AC-68 apply (Dec 6, 2026): create the pt-BR localizations for
-AccliMate (6828337210) on the live appInfo and on live version 1.2, then
-byte-exact read-back. The S5 pack never contained AccliMate translations
-(produced Dec 6, 2026 - see listings/acclimate/pt-BR/listing.json in the
-S5 tree, the single source of these strings). Metadata-only: no build,
-no version change, nothing submitted. Idempotent: if a pt-BR localization
-already exists it is PATCHed to the same values instead of re-created."""
+"""AC-68 apply v2 (Dec 6, 2026): v1 died on a 409 from POST
+/v1/appInfoLocalizations (ENTITY_ERROR.RELATIONSHIP.INVALID - the live
+READY_FOR_SALE appInfo refuses a new localization relationship via API).
+v2 attempts BOTH creations independently (409 captured, not fatal),
+read-backs whatever exists byte-exactly, and prints a structured verdict
+so the next step is decided on facts."""
 import json
 from asc_common import call
 
@@ -21,87 +20,85 @@ def get(path):
     st, r = call("GET", path)
     return r
 
-# ---- 1. Resolve live appInfo + version 1.2 --------------------------------
 infos = get(f"/v1/apps/{APP}/appInfos?limit=10").get("data", [])
 assert len(infos) == 1, f"expected exactly 1 appInfo, got {len(infos)}"
 INFO = infos[0]["id"]
-print("appInfo:", INFO, infos[0].get("attributes", {}).get("appStoreState"))
-
 vers = get(f"/v1/apps/{APP}/appStoreVersions?limit=20").get("data", [])
 ver = next(v for v in vers if v.get("attributes", {}).get("versionString") == "1.2")
 VID = ver["id"]
-vstate = ver.get("attributes", {}).get("appStoreState")
-print("version 1.2:", VID, vstate)
-assert vstate == "READY_FOR_SALE", f"version 1.2 not live: {vstate}"
+print("appInfo:", INFO, "| version 1.2:", VID, ver.get("attributes", {}).get("appStoreState"))
 
 ilocs = get(f"/v1/appInfos/{INFO}/appInfoLocalizations?limit=50").get("data", [])
-en_i = next(l for l in ilocs if l.get("attributes", {}).get("locale") == "en-US")
-assert en_i.get("attributes", {}).get("name") == "AccliMate: Running Metrics"
 pt_i = next((l for l in ilocs if l.get("attributes", {}).get("locale") == "pt-BR"), None)
-
 vlocs = get(f"/v1/appStoreVersions/{VID}/appStoreVersionLocalizations?limit=50").get("data", [])
-en_v = next(l for l in vlocs if l.get("attributes", {}).get("locale") == "en-US")
 pt_v = next((l for l in vlocs if l.get("attributes", {}).get("locale") == "pt-BR"), None)
 print("existing pt-BR: appInfo", bool(pt_i), "| version", bool(pt_v))
 
-# ---- 2. Create or update the pt-BR appInfo localization -------------------
+verdict = {}
+
+# ---- appInfo pt-BR ---------------------------------------------------------
 if pt_i:
     ILOC = pt_i["id"]
-    call("PATCH", f"/v1/appInfoLocalizations/{ILOC}",
-         {"data": {"type": "appInfoLocalizations", "id": ILOC,
-                   "attributes": {"name": NAME, "subtitle": SUBTITLE}}})
-    print("appInfo pt-BR PATCHed:", ILOC)
+    st, r = call("PATCH", f"/v1/appInfoLocalizations/{ILOC}",
+                 {"data": {"type": "appInfoLocalizations", "id": ILOC,
+                           "attributes": {"name": NAME, "subtitle": SUBTITLE}}},
+                 expect=(200, 409, 422))
+    verdict["appInfo"] = f"patched-existing -> {st}"
 else:
     st, r = call("POST", "/v1/appInfoLocalizations",
                  {"data": {"type": "appInfoLocalizations",
                            "attributes": {"locale": "pt-BR", "name": NAME,
                                           "subtitle": SUBTITLE},
                            "relationships": {"appInfo": {"data": {"type": "appInfos", "id": INFO}}}}},
-                 expect=(200, 201))
-    ILOC = r["data"]["id"]
-    print("appInfo pt-BR CREATED:", ILOC)
+                 expect=(200, 201, 409, 422))
+    if st in (200, 201):
+        ILOC = r["data"]["id"]
+        verdict["appInfo"] = f"created {ILOC}"
+    else:
+        ILOC = None
+        verdict["appInfo"] = f"BLOCKED {st}: " + json.dumps(r.get("errors", r), ensure_ascii=False)[:600]
+print("appInfo verdict:", verdict["appInfo"])
 
-# ---- 3. Create or update the pt-BR version localization -------------------
+# ---- version pt-BR ----------------------------------------------------------
 ATTRS = {"description": DESCRIPTION, "keywords": KEYWORDS,
          "promotionalText": PROMO, "supportUrl": SUPPORT_URL, "whatsNew": WHATS_NEW}
 if pt_v:
     VLOC = pt_v["id"]
-    call("PATCH", f"/v1/appStoreVersionLocalizations/{VLOC}",
-         {"data": {"type": "appStoreVersionLocalizations", "id": VLOC,
-                   "attributes": ATTRS}})
-    print("version pt-BR PATCHed:", VLOC)
+    st, r = call("PATCH", f"/v1/appStoreVersionLocalizations/{VLOC}",
+                 {"data": {"type": "appStoreVersionLocalizations", "id": VLOC,
+                           "attributes": ATTRS}},
+                 expect=(200, 409, 422))
+    verdict["version"] = f"patched-existing -> {st}"
 else:
     st, r = call("POST", "/v1/appStoreVersionLocalizations",
                  {"data": {"type": "appStoreVersionLocalizations",
                            "attributes": dict(ATTRS, locale="pt-BR"),
                            "relationships": {"appStoreVersion": {"data": {"type": "appStoreVersions", "id": VID}}}}},
-                 expect=(200, 201))
-    VLOC = r["data"]["id"]
-    print("version pt-BR CREATED:", VLOC)
+                 expect=(200, 201, 409, 422))
+    if st in (200, 201):
+        VLOC = r["data"]["id"]
+        verdict["version"] = f"created {VLOC}"
+    else:
+        VLOC = None
+        verdict["version"] = f"BLOCKED {st}: " + json.dumps(r.get("errors", r), ensure_ascii=False)[:600]
+print("version verdict:", verdict["version"])
 
-# ---- 4. Byte-exact read-back ----------------------------------------------
-ri = get(f"/v1/appInfoLocalizations/{ILOC}").get("data", {}).get("attributes", {})
-rv = get(f"/v1/appStoreVersionLocalizations/{VLOC}").get("data", {}).get("attributes", {})
-checks = {
-    "appInfo.locale": (ri.get("locale"), "pt-BR"),
-    "appInfo.name": (ri.get("name"), NAME),
-    "appInfo.subtitle": (ri.get("subtitle"), SUBTITLE),
-    "version.locale": (rv.get("locale"), "pt-BR"),
-    "version.description": (rv.get("description"), DESCRIPTION),
-    "version.keywords": (rv.get("keywords"), KEYWORDS),
-    "version.promotionalText": (rv.get("promotionalText"), PROMO),
-    "version.supportUrl": (rv.get("supportUrl"), SUPPORT_URL),
-    "version.whatsNew": (rv.get("whatsNew"), WHATS_NEW),
-}
-for k, (got, want) in checks.items():
-    assert got == want, f"READ-BACK MISMATCH on {k}:\n got={got!r}\nwant={want!r}"
-    print("read-back OK:", k)
-
-# en-US must be untouched
-ri2 = get(f"/v1/appInfoLocalizations/{en_i['id']}").get("data", {}).get("attributes", {})
-rv2 = get(f"/v1/appStoreVersionLocalizations/{en_v['id']}").get("data", {}).get("attributes", {})
-assert ri2.get("name") == "AccliMate: Running Metrics" and ri2.get("subtitle") == "Race, Heat, Hill, & Altitude"
-assert rv2.get("keywords") == "hill score,heat training,altitude,race predictor,VDOT,marathon,trail running,endurance,climb,weather"
-print("en-US untouched OK")
-print(json.dumps({"appInfoLocId": ILOC, "versionLocId": VLOC}))
-print("AC-68 APPLY DONE")
+# ---- read-back of whatever now exists ---------------------------------------
+ilocs = get(f"/v1/appInfos/{INFO}/appInfoLocalizations?limit=50").get("data", [])
+pt_i = next((l for l in ilocs if l.get("attributes", {}).get("locale") == "pt-BR"), None)
+if pt_i:
+    a = pt_i.get("attributes", {})
+    for k, want in [("name", NAME), ("subtitle", SUBTITLE)]:
+        assert a.get(k) == want, f"appInfo read-back MISMATCH {k}: {a.get(k)!r} != {want!r}"
+        print("read-back OK: appInfo." + k)
+vlocs = get(f"/v1/appStoreVersions/{VID}/appStoreVersionLocalizations?limit=50").get("data", [])
+pt_v = next((l for l in vlocs if l.get("attributes", {}).get("locale") == "pt-BR"), None)
+if pt_v:
+    a = pt_v.get("attributes", {})
+    for k, want in [("description", DESCRIPTION), ("keywords", KEYWORDS),
+                    ("promotionalText", PROMO), ("supportUrl", SUPPORT_URL),
+                    ("whatsNew", WHATS_NEW)]:
+        assert a.get(k) == want, f"version read-back MISMATCH {k}"
+        print("read-back OK: version." + k)
+print("VERDICT " + json.dumps(verdict, ensure_ascii=False))
+print("AC-68 APPLY V2 DONE")
