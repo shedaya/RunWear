@@ -284,7 +284,7 @@ abstract class WearScrollbarGateHarness {
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(application = ShotApplication::class, sdk = [35], qualifiers = "w192dp-h192dp-xhdpi-round")
+@Config(application = ShotApplication::class, sdk = [35], qualifiers = "w192dp-h192dp-round-xhdpi")
 class ScrollbarOutfitRoundMaxFontTest : WearScrollbarGateHarness() {
     override val gateFontScale = 1.3f
 
@@ -309,7 +309,7 @@ class ScrollbarOutfitRoundMaxFontTest : WearScrollbarGateHarness() {
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(application = ShotApplication::class, sdk = [35], qualifiers = "w192dp-h192dp-xhdpi-round")
+@Config(application = ShotApplication::class, sdk = [35], qualifiers = "w192dp-h192dp-round-xhdpi")
 class ScrollbarOutfitRoundDefaultFontTest : WearScrollbarGateHarness() {
     override val gateFontScale = 1.0f
 
@@ -330,7 +330,7 @@ class ScrollbarOutfitRoundDefaultFontTest : WearScrollbarGateHarness() {
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(application = ShotApplication::class, sdk = [35], qualifiers = "w192dp-h192dp-xhdpi-round")
+@Config(application = ShotApplication::class, sdk = [35], qualifiers = "w192dp-h192dp-round-xhdpi")
 class ScrollbarTipsRoundMaxFontTest : WearScrollbarGateHarness() {
     override val gateFontScale = 1.3f
 
@@ -353,7 +353,7 @@ class ScrollbarTipsRoundMaxFontTest : WearScrollbarGateHarness() {
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(application = ShotApplication::class, sdk = [35], qualifiers = "w192dp-h192dp-xhdpi-round")
+@Config(application = ShotApplication::class, sdk = [35], qualifiers = "w192dp-h192dp-round-xhdpi")
 class ScrollbarTipsRoundDefaultFontTest : WearScrollbarGateHarness() {
     override val gateFontScale = 1.0f
 
@@ -374,7 +374,7 @@ class ScrollbarTipsRoundDefaultFontTest : WearScrollbarGateHarness() {
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(application = ShotApplication::class, sdk = [35], qualifiers = "w192dp-h192dp-xhdpi-round")
+@Config(application = ShotApplication::class, sdk = [35], qualifiers = "w192dp-h192dp-round-xhdpi")
 class ScrollbarHeroRoundMaxFontTest : WearScrollbarGateHarness() {
     override val gateFontScale = 1.3f
 
@@ -404,7 +404,7 @@ class ScrollbarHeroRoundMaxFontTest : WearScrollbarGateHarness() {
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(application = ShotApplication::class, sdk = [35], qualifiers = "w192dp-h192dp-xhdpi-round")
+@Config(application = ShotApplication::class, sdk = [35], qualifiers = "w192dp-h192dp-round-xhdpi")
 class ScrollbarErrorRoundMaxFontTest : WearScrollbarGateHarness() {
     override val gateFontScale = 1.3f
 
@@ -440,7 +440,7 @@ class ScrollbarErrorRoundMaxFontTest : WearScrollbarGateHarness() {
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(application = ShotApplication::class, sdk = [35], qualifiers = "w192dp-h192dp-xhdpi-round")
+@Config(application = ShotApplication::class, sdk = [35], qualifiers = "w192dp-h192dp-round-xhdpi")
 class ScrollbarPermissionRoundMaxFontTest : WearScrollbarGateHarness() {
     override val gateFontScale = 1.3f
 
@@ -511,7 +511,7 @@ class ScrollbarPermissionRoundMaxFontTest : WearScrollbarGateHarness() {
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(application = ShotApplication::class, sdk = [35], qualifiers = "w192dp-h192dp-xhdpi-notround")
+@Config(application = ShotApplication::class, sdk = [35], qualifiers = "w192dp-h192dp-notround-xhdpi")
 class ScrollbarOutfitSquareMaxFontTest : WearScrollbarGateHarness() {
     override val gateFontScale = 1.3f
 
@@ -530,7 +530,7 @@ class ScrollbarOutfitSquareMaxFontTest : WearScrollbarGateHarness() {
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(application = ShotApplication::class, sdk = [35], qualifiers = "w192dp-h192dp-xhdpi-notround")
+@Config(application = ShotApplication::class, sdk = [35], qualifiers = "w192dp-h192dp-notround-xhdpi")
 class ScrollbarTipsSquareMaxFontTest : WearScrollbarGateHarness() {
     override val gateFontScale = 1.3f
 
@@ -549,7 +549,7 @@ class ScrollbarTipsSquareMaxFontTest : WearScrollbarGateHarness() {
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(application = ShotApplication::class, sdk = [35], qualifiers = "w192dp-h192dp-xhdpi-notround")
+@Config(application = ShotApplication::class, sdk = [35], qualifiers = "w192dp-h192dp-notround-xhdpi")
 class ScrollbarHeroSquareMaxFontTest : WearScrollbarGateHarness() {
     override val gateFontScale = 1.3f
 
@@ -576,7 +576,7 @@ class ScrollbarHeroSquareMaxFontTest : WearScrollbarGateHarness() {
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(application = ShotApplication::class, sdk = [35], qualifiers = "w192dp-h192dp-xhdpi-round")
+@Config(application = ShotApplication::class, sdk = [35], qualifiers = "w192dp-h192dp-round-xhdpi")
 class ScrollbarBrightBackdropTest : WearScrollbarGateHarness() {
     override val gateFontScale = 1.0f
 
