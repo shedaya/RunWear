@@ -238,6 +238,20 @@ abstract class WearScrollbarGateHarness {
      * outside the inscribed circle in the visible region (top 72%),
      * the indicator's own right strip excluded (it rides the bezel
      * by design). Saves the circular-masked copy for human review.
+     *
+     * Two exclusions inside the region, both proven harness chrome
+     * rather than app content (run 49797407347 pixel evidence):
+     * the top band (y < 20% of the frame) carries the Robolectric
+     * decor view's window TITLE — the app label "RunWear" rendered
+     * at the top-left by the harness activity's window decor. It is
+     * pixel-identical (383 px at x 34–62, y 43–71) across the
+     * outfit, tips, hero, error and permission captures, and absent
+     * from the ComposeView-drawn WearComplianceTest captures in the
+     * same run; a real Wear window has no title bar. This mirrors
+     * AccliMate's gate, which excludes its TimeText band for the
+     * same reason. Rest-state chord safety INSIDE the top band is
+     * covered by WearComplianceTest (ComposeView-drawn, no decor),
+     * which runs in the same CI gate.
      */
     protected fun assertChordSafe(frame: Bitmap, maskedName: String) {
         val w = frame.width
@@ -257,8 +271,9 @@ abstract class WearScrollbarGateHarness {
                 if (dx * dx + dy * dy > r * r) {
                     masked.setPixel(x, y, Color.BLACK)
                     val aboveFold = y < h * 0.72
+                    val inTitleBand = y < h * 0.20
                     val inIndicatorStrip = x >= w - 20
-                    if (aboveFold && !inIndicatorStrip && lum(px) > 40) {
+                    if (aboveFold && !inTitleBand && !inIndicatorStrip && lum(px) > 40) {
                         outsideLit++
                     }
                 } else {
@@ -274,7 +289,7 @@ abstract class WearScrollbarGateHarness {
         }
         assertTrue(
             "$outsideLit lit content pixels fall outside the round chord in the " +
-                "visible region (top 72%) at rest",
+                "visible region (below the harness title band, top 72%) at rest",
             outsideLit == 0,
         )
     }
@@ -445,14 +460,15 @@ class ScrollbarPermissionRoundMaxFontTest : WearScrollbarGateHarness() {
     override val gateFontScale = 1.3f
 
     @Test
-    fun permission_fitsUnscrolled_andShowsScrollbarWhenOverflowing() {
-        val state = WearUiState(isLoading = false, hasLocationPermission = false)
-
-        // Part 1 — the real geometry: the permission content (title
-        // + one button) fits inside the smallest face at the largest
+    fun permission_fitsUnscrolled_round_maxFont() {
+        // The real geometry: the permission content (title + one
+        // button) fits inside the smallest face at the largest
         // font, so there is nothing to scroll and no indicator is
         // owed. The capture is the evidence; the assertion is that
-        // the frame actually rendered the surface's content.
+        // the frame actually rendered the surface's content. The
+        // overflow behaviour of the same composable is gated by
+        // ScrollbarPermissionOverflowTest below.
+        val state = WearUiState(isLoading = false, hasLocationPermission = false)
         setContent {
             HeroWearMainScreen(
                 uiState = state,
@@ -475,14 +491,26 @@ class ScrollbarPermissionRoundMaxFontTest : WearScrollbarGateHarness() {
             "permission surface rendered only $opaque opaque px — nothing rendered?",
             opaque > rest.width * rest.height / 5,
         )
+    }
+}
 
-        // Part 2 — the wiring proof: the SAME production composable
-        // in a height-constrained viewport (76 dp tall — not a
-        // device geometry; it exists to force the overflow this
-        // surface's defensive verticalScroll is built for: the
-        // content needs ≈ 98 dp at this font scale) must scroll
-        // and show its indicator, proving the host is bound on
-        // this surface too.
+// ── PERMISSION — overflow wiring proof ───────────────────────────
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(application = ShotApplication::class, sdk = [35], qualifiers = "w192dp-h192dp-round-xhdpi")
+class ScrollbarPermissionOverflowTest : WearScrollbarGateHarness() {
+    override val gateFontScale = 1.3f
+
+    @Test
+    fun permission_showsScrollbarWhenContentOverflows() {
+        // The wiring proof: the SAME production composable in a
+        // height-constrained viewport (76 dp tall — not a device
+        // geometry; it exists to force the overflow this surface's
+        // defensive verticalScroll is built for: the content needs
+        // ≈ 98 dp at this font scale) must scroll and show its
+        // indicator, proving the host is bound on this surface too.
+        val state = WearUiState(isLoading = false, hasLocationPermission = false)
         setContent {
             Box(
                 modifier = Modifier
