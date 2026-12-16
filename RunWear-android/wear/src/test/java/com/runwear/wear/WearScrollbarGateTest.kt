@@ -184,14 +184,25 @@ abstract class WearScrollbarGateHarness {
 
     protected fun lum(px: Int) = (Color.red(px) + Color.green(px) + Color.blue(px)) / 3
 
-    /** (a) The swipe really scrolled: the content region must differ. */
-    protected fun assertContentMoved(before: Bitmap, after: Bitmap) {
+    /**
+     * (a) The swipe really scrolled: the content region must differ.
+     * The default region is the full-screen surfaces' content area;
+     * a caller rendering into a sub-region of the frame (the
+     * permission overflow proof) passes that region so the static
+     * frame around it cannot dilute the measurement.
+     */
+    protected fun assertContentMoved(
+        before: Bitmap,
+        after: Bitmap,
+        yFrom: Float = 0.20f,
+        yTo: Float = 0.92f,
+    ) {
         val w = before.width
         val h = before.height
         var differing = 0
         var sampled = 0
-        var y = (h * 0.20f).toInt()
-        while (y < (h * 0.92f).toInt()) {
+        var y = (h * yFrom).toInt()
+        while (y < (h * yTo).toInt()) {
             var x = (w * 0.08f).toInt()
             while (x < (w * 0.92f).toInt()) {
                 val d = abs(lum(before.getPixel(x, y)) - lum(after.getPixel(x, y)))
@@ -530,7 +541,9 @@ class ScrollbarPermissionOverflowTest : WearScrollbarGateHarness() {
         composeRule.mainClock.advanceTimeBy(600)
         composeRule.waitForIdle()
         val after = capture("scrollbar-permission-overflow-mid.png")
-        assertContentMoved(before, after)
+        // The surface occupies the top 76 dp = 152 px of the 384 px
+        // frame; judge movement inside that region only.
+        assertContentMoved(before, after, yFrom = 0.02f, yTo = 0.38f)
         assertIndicatorVisible(after, "permission (overflow)")
     }
 }
