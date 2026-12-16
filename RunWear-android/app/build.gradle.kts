@@ -53,8 +53,12 @@ android {
         // line takes vc20 for its half of the 1.2.5 train.
         // GEN-5 Android release 2026-11-05 (RW-28): 1.2.21 / vc36.
         // GEN-6: 1.2.22 / vc37. FOLLOWING BUILD 2026-11-06: 1.2.23 / vc38.
-        versionCode = 56
-        versionName = "1.2.41"
+        // F-0427: 1.2.42 / vc57 — the "Missing scrollbar" fix build
+        // (Dec 16, 2026); phone code unchanged from 1.2.41, the bump
+        // carries the fixed Wear vc10057 through the combined
+        // submission.
+        versionCode = 57
+        versionName = "1.2.42"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

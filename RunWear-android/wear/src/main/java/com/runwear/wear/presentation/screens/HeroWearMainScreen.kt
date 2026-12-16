@@ -269,10 +269,21 @@ internal fun HeroWeatherPage(
         // the condition, location, the temperature card WITH its
         // feels-like line inside the circle, and the day/hint
         // block is reachable by scroll instead of being clipped.
+        // F-0427: the column's scroll state is hoisted so the shared
+        // scroll host can bind its scrollbar to the same state
+        // (WearScrollHost.kt) — the hero is a scrollable view and
+        // falls under the same "Missing scrollbar" guideline. The
+        // host overlays the indicator on the hero stack (image, tint,
+        // gradient), so it composes last inside this Box.
+        val heroScrollState = rememberScrollState()
+        WearColumnScrollHost(
+            scrollState = heroScrollState,
+            modifier = Modifier.fillMaxSize()
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(heroScrollState)
                 .padding(vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
@@ -475,6 +486,7 @@ internal fun HeroWeatherPage(
                 )
             }
         }
+        }
     }
 }
 
@@ -498,6 +510,12 @@ internal fun OutfitPage(
         }
     }
 
+    // F-0427: the shared scroll host binds the scrollbar to this
+    // list's state (WearScrollHost.kt).
+    WearListScrollHost(
+        listState = listState,
+        modifier = Modifier.fillMaxSize()
+    ) {
     ScalingLazyColumn(
         state = listState,
         modifier = Modifier
@@ -548,6 +566,7 @@ internal fun OutfitPage(
                 Text(androidx.compose.ui.res.stringResource(com.runwear.wear.R.string.wear_refresh), style = MaterialTheme.typography.labelSmall)
             }
         }
+    }
     }
 }
 
@@ -618,6 +637,12 @@ internal fun TipsPage(
         }
     }
 
+    // F-0427: the shared scroll host binds the scrollbar to this
+    // list's state (WearScrollHost.kt).
+    WearListScrollHost(
+        listState = listState,
+        modifier = Modifier.fillMaxSize()
+    ) {
     ScalingLazyColumn(
         state = listState,
         modifier = Modifier
@@ -678,6 +703,7 @@ internal fun TipsPage(
                 textAlign = TextAlign.Center
             )
         }
+    }
     }
 }
 
@@ -768,11 +794,20 @@ private fun WearErrorScreen(error: String, onRetry: () -> Unit) {
     // real message was cut off — completely at the largest font
     // size. The screen now scrolls inside the round safe area
     // (28.dp horizontal inset) and the message wraps in full.
+    // F-0427: hoisted scroll state + the shared scroll host, so the
+    // error screen's scrollbar shows while its column scrolls
+    // (WearScrollHost.kt). The centring Box moves inside the host;
+    // the layout the user sees is unchanged.
+    val errorScrollState = rememberScrollState()
+    WearColumnScrollHost(
+        scrollState = errorScrollState,
+        modifier = Modifier.fillMaxSize()
+    ) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(errorScrollState)
                 .padding(horizontal = 28.dp, vertical = 12.dp)
         ) {
             Text(
@@ -787,15 +822,25 @@ private fun WearErrorScreen(error: String, onRetry: () -> Unit) {
             }
         }
     }
+    }
 }
 
 @Composable
 private fun WearPermissionScreen(onRequest: () -> Unit) {
+    // F-0427: hoisted scroll state + the shared scroll host, so the
+    // permission screen's scrollbar shows while its column scrolls
+    // (WearScrollHost.kt). The centring Box moves inside the host;
+    // the layout the user sees is unchanged.
+    val permissionScrollState = rememberScrollState()
+    WearColumnScrollHost(
+        scrollState = permissionScrollState,
+        modifier = Modifier.fillMaxSize()
+    ) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(permissionScrollState)
                 .padding(horizontal = 28.dp, vertical = 12.dp)
         ) {
             Text(
@@ -809,6 +854,7 @@ private fun WearPermissionScreen(onRequest: () -> Unit) {
                 Text(androidx.compose.ui.res.stringResource(com.runwear.wear.R.string.wear_grant))
             }
         }
+    }
     }
 }
 

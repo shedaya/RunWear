@@ -56,6 +56,11 @@ androidx-navigation-compose = { group = "androidx.navigation", name = "navigatio
 
 # Wear OS Compose
 androidx-wear-compose-foundation = { group = "androidx.wear.compose", name = "compose-foundation", version.ref = "wearCompose" }
+# F-0427: the M2 material artifact (Scaffold + PositionIndicator) — the
+# Play-accepted scrollbar stack AccliMate ships. Pinned to the SAME
+# wearCompose train as compose-foundation (1.4.0 ↔ 1.4.0, one release
+# train, no cross-version pin conflict).
+androidx-wear-compose-material = { group = "androidx.wear.compose", name = "compose-material", version.ref = "wearCompose" }
 androidx-wear-compose-material3 = { group = "androidx.wear.compose", name = "compose-material3", version.ref = "wearComposeMaterial3" }
 androidx-wear-compose-navigation = { group = "androidx.wear.compose", name = "compose-navigation", version.ref = "wearCompose" }
 

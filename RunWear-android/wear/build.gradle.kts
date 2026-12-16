@@ -41,8 +41,11 @@ android {
         // 2026-11-05). The wear versionName tracks the phone versionName.
         // GEN-6: 10037 ↔ 1.2.22 / vc37. FOLLOWING BUILD 2026-11-06:
         // 10038 ↔ 1.2.23 / vc38.
-        versionCode = 10056
-        versionName = "1.2.41"
+        // F-0427: 10057 ↔ phone 1.2.42 / vc57 (the "Missing
+        // scrollbar" fix build, Dec 16, 2026 — supersedes the
+        // rejected vc10056 on every track).
+        versionCode = 10057
+        versionName = "1.2.42"
     }
 
     buildTypes {
@@ -96,6 +99,9 @@ dependencies {
     
     // Wear OS Compose
     implementation(libs.androidx.wear.compose.foundation)
+    // F-0427: M2 material — ONLY for Scaffold + PositionIndicator (the
+    // scrollbar host in WearScrollHost.kt). The UI itself stays M3.
+    implementation(libs.androidx.wear.compose.material)
     implementation(libs.androidx.wear.compose.material3)
     implementation(libs.androidx.wear.compose.navigation)
 
