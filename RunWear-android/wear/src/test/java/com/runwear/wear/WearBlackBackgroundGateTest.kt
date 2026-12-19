@@ -1,14 +1,21 @@
 package com.runwear.wear
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import com.runwear.shared.domain.model.ComfortPreference
 import com.runwear.wear.presentation.screens.HeroWearMainScreen
 import com.runwear.wear.presentation.viewmodel.WearUiState
+import java.io.File
 import org.junit.Assert.assertTrue
+import org.robolectric.Shadows
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -46,6 +53,18 @@ import org.robolectric.annotation.GraphicsMode
  * gate's, so the render-evidence artefact carries them. One
  * class per surface/geometry: wear/build.gradle.kts forks the
  * test JVM per class (the render harnesses' contract).
+ *
+ * Capture surface: the activity's ComposeView, NOT the decor
+ * view. The first gate run (50477856334) captured the decor view
+ * and every surface failed identically: the top ~112 px of the
+ * decor frame is the Robolectric harness activity's window
+ * chrome (#1A1B20, pixel-identical across all ten captures,
+ * carrying the window title the F-0427 gate already documented
+ * at y 43–71) — window furniture a real Wear window does not
+ * have, drawn ABOVE the app's content area. The ComposeView is
+ * the app's own drawing surface (the same surface
+ * WearComplianceTest draws), so its border ring is the app's
+ * background and nothing else.
  */
 abstract class WearBlackBackgroundHarness : WearScrollbarGateHarness() {
 
@@ -97,6 +116,43 @@ abstract class WearBlackBackgroundHarness : WearScrollbarGateHarness() {
         )
     }
 
+    /**
+     * Draws the activity's ComposeView (the app's full drawing
+     * surface) to a bitmap and saves it beside the F-0427 gate
+     * captures. See the class doc for why the decor view is the
+     * wrong surface for a background pixel gate.
+     */
+    protected fun captureSurface(fileName: String): Bitmap {
+        composeRule.mainClock.advanceTimeBy(1_000)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val decor: View = composeRule.activity.window.decorView
+        val composeView = findComposeView(decor)
+            ?: error("no ComposeView in the activity's view hierarchy")
+        val bitmap = Bitmap.createBitmap(
+            composeView.width, composeView.height, Bitmap.Config.ARGB_8888
+        )
+        val canvas = Canvas(bitmap)
+        composeView.draw(canvas)
+        composeView.draw(canvas)
+        val outDir = File("build/wear-compliance").apply { mkdirs() }
+        File(outDir, fileName).outputStream().use { out ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+        return bitmap
+    }
+
+    private fun findComposeView(view: View): ComposeView? {
+        if (view is ComposeView) return view
+        if (view is ViewGroup) {
+            var i = 0
+            while (i < view.childCount) {
+                findComposeView(view.getChildAt(i))?.let { return it }
+                i++
+            }
+        }
+        return null
+    }
+
     protected fun outfitState(): WearUiState {
         val outfit = engine.execute(coldWeather, ComfortPreference.NEUTRAL)
         return WearUiState(
@@ -120,12 +176,12 @@ abstract class WearBlackBackgroundHarness : WearScrollbarGateHarness() {
         }
     }
 
-    /** Swipes the production pager one page left and returns the capture. */
+    /** Swipes the production pager one page left and returns the surface capture. */
     protected fun swipePagerAndCapture(fileName: String): Bitmap {
         composeRule.onRoot().performTouchInput { swipeLeft() }
         composeRule.mainClock.advanceTimeBy(600)
         composeRule.waitForIdle()
-        return capture(fileName)
+        return captureSurface(fileName)
     }
 }
 
@@ -138,7 +194,7 @@ class BlackBgHeroRoundTest : WearBlackBackgroundHarness() {
     @Test
     fun hero_backgroundIsPureBlack_round() {
         setMainScreen(outfitState())
-        val frame = capture("blackbg-hero-round-fs1.3.png")
+        val frame = captureSurface("blackbg-hero-round-fs1.3.png")
         assertBackgroundPureBlack(frame, "hero (round)")
     }
 }
@@ -150,7 +206,7 @@ class BlackBgOutfitRoundTest : WearBlackBackgroundHarness() {
     @Test
     fun outfit_backgroundIsPureBlack_round() {
         setMainScreen(outfitState())
-        val hero = capture("blackbg-outfit-round-fs1.3-page0.png")
+        val hero = captureSurface("blackbg-outfit-round-fs1.3-page0.png")
         val outfit = swipePagerAndCapture("blackbg-outfit-round-fs1.3.png")
         // The pager really turned: page 1 (Your Outfit — the
         // reviewer's evidence screen) differs from the hero page.
@@ -166,7 +222,7 @@ class BlackBgTipsRoundTest : WearBlackBackgroundHarness() {
     @Test
     fun tips_backgroundIsPureBlack_round() {
         setMainScreen(outfitState())
-        val hero = capture("blackbg-tips-round-fs1.3-page0.png")
+        val hero = captureSurface("blackbg-tips-round-fs1.3-page0.png")
         swipePagerAndCapture("blackbg-tips-round-fs1.3-page1.png")
         val tips = swipePagerAndCapture("blackbg-tips-round-fs1.3.png")
         assertContentMoved(hero, tips)
@@ -191,7 +247,7 @@ class BlackBgErrorRoundTest : WearBlackBackgroundHarness() {
                 hasLocationPermission = true
             )
         )
-        val frame = capture("blackbg-error-round-fs1.3.png")
+        val frame = captureSurface("blackbg-error-round-fs1.3.png")
         assertBackgroundPureBlack(frame, "error (round)")
     }
 }
@@ -203,7 +259,7 @@ class BlackBgPermissionRoundTest : WearBlackBackgroundHarness() {
     @Test
     fun permission_backgroundIsPureBlack_round() {
         setMainScreen(WearUiState(isLoading = false, hasLocationPermission = false))
-        val frame = capture("blackbg-permission-round-fs1.3.png")
+        val frame = captureSurface("blackbg-permission-round-fs1.3.png")
         assertBackgroundPureBlack(frame, "permission (round)")
     }
 }
@@ -217,7 +273,7 @@ class BlackBgHeroSquareTest : WearBlackBackgroundHarness() {
     @Test
     fun hero_backgroundIsPureBlack_square() {
         setMainScreen(outfitState())
-        val frame = capture("blackbg-hero-square-fs1.3.png")
+        val frame = captureSurface("blackbg-hero-square-fs1.3.png")
         assertBackgroundPureBlack(frame, "hero (square)")
     }
 }
@@ -229,7 +285,7 @@ class BlackBgOutfitSquareTest : WearBlackBackgroundHarness() {
     @Test
     fun outfit_backgroundIsPureBlack_square() {
         setMainScreen(outfitState())
-        val hero = capture("blackbg-outfit-square-fs1.3-page0.png")
+        val hero = captureSurface("blackbg-outfit-square-fs1.3-page0.png")
         val outfit = swipePagerAndCapture("blackbg-outfit-square-fs1.3.png")
         assertContentMoved(hero, outfit)
         assertBackgroundPureBlack(outfit, "outfit (square)")
@@ -243,7 +299,7 @@ class BlackBgTipsSquareTest : WearBlackBackgroundHarness() {
     @Test
     fun tips_backgroundIsPureBlack_square() {
         setMainScreen(outfitState())
-        val hero = capture("blackbg-tips-square-fs1.3-page0.png")
+        val hero = captureSurface("blackbg-tips-square-fs1.3-page0.png")
         swipePagerAndCapture("blackbg-tips-square-fs1.3-page1.png")
         val tips = swipePagerAndCapture("blackbg-tips-square-fs1.3.png")
         assertContentMoved(hero, tips)
@@ -268,7 +324,7 @@ class BlackBgErrorSquareTest : WearBlackBackgroundHarness() {
                 hasLocationPermission = true
             )
         )
-        val frame = capture("blackbg-error-square-fs1.3.png")
+        val frame = captureSurface("blackbg-error-square-fs1.3.png")
         assertBackgroundPureBlack(frame, "error (square)")
     }
 }
@@ -280,7 +336,7 @@ class BlackBgPermissionSquareTest : WearBlackBackgroundHarness() {
     @Test
     fun permission_backgroundIsPureBlack_square() {
         setMainScreen(WearUiState(isLoading = false, hasLocationPermission = false))
-        val frame = capture("blackbg-permission-square-fs1.3.png")
+        val frame = captureSurface("blackbg-permission-square-fs1.3.png")
         assertBackgroundPureBlack(frame, "permission (square)")
     }
 }
