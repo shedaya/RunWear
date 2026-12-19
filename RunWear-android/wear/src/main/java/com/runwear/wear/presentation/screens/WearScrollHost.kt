@@ -3,6 +3,7 @@ package com.runwear.wear.presentation.screens
 import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.material.PositionIndicator
 import androidx.wear.compose.material.Scaffold
@@ -50,6 +51,12 @@ internal fun WearListScrollHost(
 ) {
     Scaffold(
         modifier = modifier,
+        // Black-background fix (Dec 19, 2026): the Scaffold's own
+        // backdrop is pinned to pure black explicitly, so no slot
+        // of this host can ever paint a non-black ground behind a
+        // surface (Wear App Quality "Background not black",
+        // rejection of 1.2.42 / submission #12).
+        backgroundColor = Color.Black,
         positionIndicator = {
             PositionIndicator(scalingLazyListState = listState)
         },
@@ -65,6 +72,8 @@ internal fun WearColumnScrollHost(
 ) {
     Scaffold(
         modifier = modifier,
+        // See WearListScrollHost: pure-black Scaffold backdrop.
+        backgroundColor = Color.Black,
         positionIndicator = {
             PositionIndicator(scrollState = scrollState)
         },

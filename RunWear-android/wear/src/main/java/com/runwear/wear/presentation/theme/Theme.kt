@@ -43,7 +43,18 @@ object RunWearColors {
     val TempHot = Color(0xFFF97316)           // Orange - 80°F+
 
     // Surface Colors — Warm Charcoal (design of record, Nov 2).
-    val Background = Color(0xFF16130F)        // Charcoal ground
+    // BLACK-BACKGROUND FIX (Dec 19, 2026): Google Play rejected
+    // 1.2.42 (vc10057, submission #12) under Wear App Quality
+    // Guidelines — "Background not black" — because the full-screen
+    // ground was the warm charcoal #16130F. Wear apps must use a
+    // BLACK background (it is also what an OLED watch face needs:
+    // lit non-black pixels cost battery and read as a bezel glow).
+    // The full-screen Background is therefore PURE BLACK; the
+    // charcoal family survives only on the card/sheet surfaces
+    // layered over it (Surface, SurfaceElevated), which the policy
+    // does not reach. Do not reintroduce a non-black Background —
+    // WearBlackBackgroundGateTest pins the rendered pixels.
+    val Background = Color(0xFF000000)        // Pure black ground (Wear policy)
     val Surface = Color(0xFF211D17)           // Charcoal sheet
     val SurfaceElevated = Color(0xFF2A251E)   // Charcoal card
 

@@ -44,8 +44,12 @@ android {
         // F-0427: 10057 ↔ phone 1.2.42 / vc57 (the "Missing
         // scrollbar" fix build, Dec 16, 2026 — supersedes the
         // rejected vc10056 on every track).
-        versionCode = 10057
-        versionName = "1.2.42"
+        // 1.2.43: 10058 ↔ phone vc58 — the "Background not black"
+        // fix build (Dec 19, 2026): submission #12 (vc10057) was
+        // rejected because the Wear full-screen background was
+        // warm charcoal #16130F; the ground is now pure black.
+        versionCode = 10058
+        versionName = "1.2.43"
     }
 
     buildTypes {

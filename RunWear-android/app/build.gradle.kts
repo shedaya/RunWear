@@ -57,8 +57,13 @@ android {
         // (Dec 16, 2026); phone code unchanged from 1.2.41, the bump
         // carries the fixed Wear vc10057 through the combined
         // submission.
-        versionCode = 57
-        versionName = "1.2.42"
+        // 1.2.43 / vc58 — the Wear "Background not black" fix build
+        // (Dec 19, 2026); phone code unchanged from 1.2.42, the bump
+        // carries the fixed Wear vc10058 through the combined
+        // submission (submission #12 was rejected on the Wear
+        // background colour alone).
+        versionCode = 58
+        versionName = "1.2.43"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
