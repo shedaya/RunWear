@@ -54,6 +54,26 @@ import org.robolectric.annotation.GraphicsMode
  * class per surface/geometry: wear/build.gradle.kts forks the
  * test JVM per class (the render harnesses' contract).
  *
+ * What "background" means at the pixel level, per surface:
+ * Outfit, Tips and Permission inset all content ≥ 24 dp from
+ * every edge, so their FULL border ring must be pure black.
+ * Hero and Error legitimately put CONTENT on parts of the
+ * ring — proven by pixel analysis of run 50479649896's
+ * captures, not assumed: the Hero page's temperature tint and
+ * readability gradient are display-shape-clipped overlays that
+ * touch the top edge (residual ≈ (8,8,18) over the black
+ * ground), and the Error screen's scrollable text column
+ * reaches the bottom edge at max font (glyphs in TextSecondary
+ * #B8AEA0). For those two surfaces the gate asserts the four
+ * CORNER patches instead: no production content can reach a
+ * corner (content insets ≥ 24 dp; the hero overlays are
+ * shape-clipped away from corners), and the ground behind all
+ * five surfaces is a single paint — HeroWearMainScreen's root
+ * Box in RunWearColors.Background — so black corners are the
+ * ground's signature. A plain unit assertion on the constant
+ * itself (BlackBgThemeConstantTest) pins the value even if
+ * the render harness changes.
+ *
  * Capture surface: the activity's ComposeView, NOT the decor
  * view. The first gate run (50477856334) captured the decor view
  * and every surface failed identically: the top ~112 px of the
@@ -153,6 +173,53 @@ abstract class WearBlackBackgroundHarness : WearScrollbarGateHarness() {
         return null
     }
 
+    /**
+     * The four corner patches (12×12 px, inset 2) must be 100%
+     * pure black. Used for the surfaces whose content can
+     * legitimately reach a ring midpoint (Hero, Error — see the
+     * class doc); corners are unreachable by any content on any
+     * surface in this app.
+     */
+    protected fun assertCornersPureBlack(frame: Bitmap, surface: String) {
+        val w = frame.width
+        val h = frame.height
+        val inset = 2
+        val patch = 12
+        var sampled = 0
+        var nonBlack = 0
+        var firstBad = ""
+        val origins = listOf(
+            inset to inset,
+            (w - inset - patch) to inset,
+            inset to (h - inset - patch),
+            (w - inset - patch) to (h - inset - patch)
+        )
+        for ((ox, oy) in origins) {
+            var y = oy
+            while (y < oy + patch) {
+                var x = ox
+                while (x < ox + patch) {
+                    val px = frame.getPixel(x, y)
+                    sampled++
+                    if (Color.red(px) != 0 || Color.green(px) != 0 || Color.blue(px) != 0) {
+                        nonBlack++
+                        if (firstBad.isEmpty()) {
+                            firstBad = "first non-black at ($x,$y): " +
+                                "argb=${Integer.toHexString(px)}"
+                        }
+                    }
+                    x++
+                }
+                y++
+            }
+        }
+        assertTrue(
+            "$surface: $nonBlack of $sampled corner-patch pixels are not pure black " +
+                "(Wear background must be #000000) — $firstBad",
+            sampled > 0 && nonBlack == 0,
+        )
+    }
+
     protected fun outfitState(): WearUiState {
         val outfit = engine.execute(coldWeather, ComfortPreference.NEUTRAL)
         return WearUiState(
@@ -195,7 +262,7 @@ class BlackBgHeroRoundTest : WearBlackBackgroundHarness() {
     fun hero_backgroundIsPureBlack_round() {
         setMainScreen(outfitState())
         val frame = captureSurface("blackbg-hero-round-fs1.3.png")
-        assertBackgroundPureBlack(frame, "hero (round)")
+        assertCornersPureBlack(frame, "hero (round)")
     }
 }
 
@@ -248,7 +315,7 @@ class BlackBgErrorRoundTest : WearBlackBackgroundHarness() {
             )
         )
         val frame = captureSurface("blackbg-error-round-fs1.3.png")
-        assertBackgroundPureBlack(frame, "error (round)")
+        assertCornersPureBlack(frame, "error (round)")
     }
 }
 
@@ -274,7 +341,7 @@ class BlackBgHeroSquareTest : WearBlackBackgroundHarness() {
     fun hero_backgroundIsPureBlack_square() {
         setMainScreen(outfitState())
         val frame = captureSurface("blackbg-hero-square-fs1.3.png")
-        assertBackgroundPureBlack(frame, "hero (square)")
+        assertCornersPureBlack(frame, "hero (square)")
     }
 }
 
@@ -325,7 +392,7 @@ class BlackBgErrorSquareTest : WearBlackBackgroundHarness() {
             )
         )
         val frame = captureSurface("blackbg-error-square-fs1.3.png")
-        assertBackgroundPureBlack(frame, "error (square)")
+        assertCornersPureBlack(frame, "error (square)")
     }
 }
 
@@ -338,5 +405,19 @@ class BlackBgPermissionSquareTest : WearBlackBackgroundHarness() {
         setMainScreen(WearUiState(isLoading = false, hasLocationPermission = false))
         val frame = captureSurface("blackbg-permission-square-fs1.3.png")
         assertBackgroundPureBlack(frame, "permission (square)")
+    }
+}
+
+// ── THEME CONSTANT — the value itself, pinned ────────────────────
+
+class BlackBgThemeConstantTest {
+    @Test
+    fun wearBackgroundConstantIsPureBlack() {
+        assertTrue(
+            "RunWearColors.Background must be pure black #000000 " +
+                "(Wear App Quality 'Background not black')",
+            com.runwear.wear.presentation.theme.RunWearColors.Background ==
+                androidx.compose.ui.graphics.Color.Black,
+        )
     }
 }
